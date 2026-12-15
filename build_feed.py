@@ -264,11 +264,22 @@ NIB_UPDATES = Subscription(
     frozenset({NIB_NAME}),
 )
 SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, NIB_UPDATES)
+EXAMPLE_COMMITS = "https://github.com/israeldi/flamingo-api-examples/commits/main/"
+PRODUCT_FEED_LINKS = (
+    ("ChartReceipt example updates", EXAMPLE_COMMITS + "chartreceipt.atom", "Atom"),
+    ("ArchiveProof example updates", EXAMPLE_COMMITS + "archiveproof.atom", "Atom"),
+    ("LocaleReceipt example updates", EXAMPLE_COMMITS + "localereceipt.atom", "Atom"),
+    ("ShelfRelay connector updates", EXAMPLE_COMMITS + "integrations/woocommerce.atom", "Atom"),
+    ("PatternCopy connector updates", EXAMPLE_COMMITS + "integrations/patterncopy-woocommerce.atom", "Atom"),
+)
 LEARNING_FEED_LINKS = (
     ("Quant Lab interactive notes", PORTFOLIO + "/quantlab/feed.xml", "Atom"),
     ("Fermi worked examples", FERMI_FEED_URL, "Atom"),
     ("Full-text R tutorials", R_TUTORIALS_FEED_URL, "RSS"),
+    ("Python workbook preview updates",
+     "https://github.com/israeldi/israeldi/commits/main/python-data-science-workbook-preview.ipynb.atom", "Atom"),
 )
+RELATED_FEED_LINKS = {PRODUCT_UPDATES: PRODUCT_FEED_LINKS, LEARNING_UPDATES: LEARNING_FEED_LINKS}
 GUMROAD_PROFILE = "https://diego612.gumroad.com/"
 GUMROAD_SUBSCRIBE = GUMROAD_PROFILE + "subscribe"
 ITCH_CREATOR = "https://idiego612.itch.io/"
@@ -926,16 +937,14 @@ def entry_description(item, referral):
 
 
 def add_collection_related_links(parent, subscription):
-    if subscription == LEARNING_UPDATES:
-        for label, url, kind in LEARNING_FEED_LINKS:
-            ET.SubElement(parent, atom("link"), rel="related", href=url, title=label,
-                          type=f"application/{kind.lower()}+xml")
+    for label, url, kind in RELATED_FEED_LINKS.get(subscription, ()):
+        ET.SubElement(parent, atom("link"), rel="related", href=url, title=label,
+                      type=f"application/{kind.lower()}+xml")
+    for label, url in FOLLOW_LINKS.get(subscription, ()):
+        ET.SubElement(parent, atom("link"), rel="related", href=url, title=label, type="text/html")
     if subscription == NIB_UPDATES:
         ET.SubElement(parent, atom("link"), rel="related", href=NIB_PHONE_PREVIEW,
                       title=NIB_PHONE_PREVIEW_LABEL, type="text/html")
-    if subscription == ECHOES_UPDATES:
-        for label, url in FOLLOW_LINKS[ECHOES_UPDATES]:
-            ET.SubElement(parent, atom("link"), rel="related", href=url, title=label, type="text/html")
 
 
 def atom_document(entries, subscription):
@@ -951,9 +960,6 @@ def atom_document(entries, subscription):
     ET.SubElement(author, atom("name")).text = "Israel Diego"
     ET.SubElement(feed, atom("link"), rel="self", href=address, type="application/atom+xml")
     ET.SubElement(feed, atom("link"), rel="alternate", href=BASE + subscription.landing, type="text/html")
-    if subscription == PRODUCT_UPDATES:
-        for label, url in FOLLOW_LINKS[PRODUCT_UPDATES]:
-            ET.SubElement(feed, atom("link"), rel="related", href=url, title=label, type="text/html")
     add_collection_related_links(feed, subscription)
     for item in entries:
         entry = ET.SubElement(feed, atom("entry"))
@@ -1081,6 +1087,11 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
         feeds.append(feed_link(BASE + rss_path(subscription), subscription.label, "RSS"))
     if subscription in (ALL_UPDATES, LEARNING_UPDATES):
         feeds.extend(feed_link(url, label, kind) for label, url, kind in LEARNING_FEED_LINKS)
+    individual_product_feeds = ""
+    if subscription == PRODUCT_UPDATES:
+        product_links = "\n".join(feed_link(url, label, kind) for label, url, kind in PRODUCT_FEED_LINKS)
+        individual_product_feeds = ("<details><summary>Follow individual products</summary>"
+                                    f'<nav aria-label="Individual product feeds">{product_links}</nav></details>')
     subscription_bundle = ""
     if subscription == ALL_UPDATES:
         subscription_bundle = (
@@ -1157,6 +1168,7 @@ a {{ text-underline-offset: .15em; }}
 {feed_links}
 </nav>
 {rss_options}
+{individual_product_feeds}
 {subscription_bundle}
 {offers_subscription}
 <p id="feed-status" role="status" aria-live="polite"></p>
