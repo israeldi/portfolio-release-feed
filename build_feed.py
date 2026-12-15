@@ -158,6 +158,12 @@ WEALTH_REVISIONS = Source(
     "https://github.com/israeldi/israeldi/commits/main/wealth-budget-check.atom",
     "tag:github.com,2008:/israeldi/israeldi/commits/main/wealth-budget-check",
 )
+QUOTE_CALCULATOR = PORTFOLIO + "/freelance-quote-preview/"
+QUOTE_REVISIONS = Source(
+    "Freelance quote calculator",
+    "https://github.com/israeldi/freelance-quote-preview/commits/main.atom",
+    "tag:github.com,2008:/israeldi/freelance-quote-preview/commits/main",
+)
 R_WORKBOOK = (PORTFOLIO + "/statistical-learning-in-r/", "Explore the companion Statistical Learning in R workbook")
 QUANT_FINANCE = (PORTFOLIO + "/quantitative-finance-masterclass/", "Try the browser example and explore the quantitative finance course")
 LEARNING_REFERRALS = {
@@ -192,7 +198,7 @@ class Subscription:
 
 ALL_UPDATES = Subscription(
     "feed.xml", "", "All updates", TITLE, DESCRIPTION,
-    frozenset(source.name for source in SOURCES) | {LESSONS.name, PRACTICE_LESSONS.name},
+    frozenset(source.name for source in SOURCES) | {LESSONS.name, PRACTICE_LESSONS.name, QUOTE_REVISIONS.name},
 )
 PRODUCT_EXAMPLE_URLS = frozenset({
     PORTFOLIO + "/kerf-keep/offcut-fit-challenge/",
@@ -209,7 +215,8 @@ PRODUCT_UPDATES = Subscription(
     "Product releases and walkthroughs",
     "Product releases and walkthroughs from Israel Diego",
     "Product releases, worked examples, and videos from the developer and Reconcile channels.",
-    frozenset(PRODUCT_REFERRALS) | {"Product walkthroughs"} | {source.name for source in PRODUCT_VIDEO_SOURCES},
+    frozenset(PRODUCT_REFERRALS) | {"Product walkthroughs", QUOTE_REVISIONS.name}
+    | {source.name for source in PRODUCT_VIDEO_SOURCES},
 )
 ECHOES_UPDATES = Subscription(
     "echoes.xml",
@@ -299,17 +306,18 @@ def timestamp(value):
     return result.astimezone(timezone.utc)
 
 
-def wealth_exercise_updated(published):
-    previous_url = BASE + LEARNING_UPDATES.path
-    previous = Source("Published learning feed", previous_url, previous_url)
+def github_revision_updated(source, repository, subscription, item_url, published):
+    previous_url = BASE + subscription.path
+    previous = Source("Previously published feed", previous_url, previous_url)
+    commit_root = f"https://github.com/israeldi/{repository}/commit/"
     latest = datetime.now(timezone.utc) + timedelta(minutes=1)
     try:
-        feed = ET.fromstring(fetch(WEALTH_REVISIONS))
-        if feed.tag != atom("feed") or feed.findtext(atom("id")) != WEALTH_REVISIONS.identity:
-            raise ValueError("The revision feed did not match the exercise directory")
+        feed = ET.fromstring(fetch(source))
+        if feed.tag != atom("feed") or feed.findtext(atom("id")) != source.identity:
+            raise ValueError("The revision feed did not match the requested GitHub source")
         revisions = []
         for node in feed.findall(atom("entry")):
-            commit = link_for(node).removeprefix("https://github.com/israeldi/israeldi/commit/")
+            commit = link_for(node).removeprefix(commit_root)
             if re.fullmatch(r"[0-9a-f]{40}", commit) and node.findtext(atom("id")) == (
                 "tag:github.com,2008:Grit::Commit/" + commit
             ):
@@ -325,13 +333,31 @@ def wealth_exercise_updated(published):
         feed = ET.fromstring(fetch(previous))
         if feed.tag == atom("feed") and feed.findtext(atom("id")) == previous.identity:
             for node in feed.findall(atom("entry")):
-                if node.findtext(atom("id")) == WEALTH_EXERCISE and link_for(node) == WEALTH_EXERCISE:
+                if (node.findtext(atom("id")) == item_url and link_for(node) == item_url
+                        and timestamp(node.findtext(atom("published"), "")) == published):
                     updated = timestamp(node.findtext(atom("updated"), ""))
                     if published <= updated <= latest:
                         return updated
     except (OSError, ValueError, ET.ParseError):
         pass
     return published
+
+
+def quote_calculator_entry():
+    published = timestamp("2026-12-15T03:59:33Z")
+    updated = github_revision_updated(
+        QUOTE_REVISIONS, "freelance-quote-preview", PRODUCT_UPDATES, QUOTE_CALCULATOR, published,
+    )
+    return Entry(
+        QUOTE_REVISIONS, QUOTE_CALCULATOR, QUOTE_CALCULATOR, "Work through a fixed-price freelance quote",
+        updated, published,
+        "Change the hours, hourly rate, and deposit on a fictional project, then copy the fee, "
+        "deposit, and remaining balance.",
+        walkthrough_action=(
+            PORTFOLIO + "/freelance-rate-proposal-calculator/#work-a-fixed-price-quote-in-a-spreadsheet",
+            "Work through the quote in a spreadsheet",
+        ),
+    )
 
 
 def runnable_lessons():
@@ -358,9 +384,12 @@ def runnable_lessons():
         published = timestamp(date)
         yield Entry(LESSONS, url, url, title, published, published, summary)
     published = timestamp("2026-12-15T08:17:25Z")
+    updated = github_revision_updated(
+        WEALTH_REVISIONS, "israeldi", LEARNING_UPDATES, WEALTH_EXERCISE, published,
+    )
     yield Entry(
         LESSONS, WEALTH_EXERCISE, WEALTH_EXERCISE, "Follow an annual bill across two monthly budgets",
-        wealth_exercise_updated(published), published,
+        updated, published,
         "Download a fictional budget and run a free Python exercise to see how January's reserve "
         "changes unassigned money and February's payment changes cash.",
     )
@@ -832,7 +861,7 @@ def feed_link(address, label, kind):
 def html_document(entries, subscription, *, echoes_retained=False, releases_retained=False,
                   product_videos_retained=False):
     groups = []
-    for source in (*SOURCES, LESSONS, PRACTICE_LESSONS):
+    for source in (*SOURCES, LESSONS, PRACTICE_LESSONS, QUOTE_REVISIONS):
         rows = []
         for item in (item for item in entries if item.source == source):
             day = item.published.date()
@@ -1000,6 +1029,8 @@ def main():
                 print(f"{source.name}: source unavailable ({error}); other sources will still publish")
                 continue
             raise SystemExit(f"{source.name}: {error}") from error
+    quote = quote_calculator_entry()
+    entries[quote.identifier] = quote
     walkthroughs = [item for item in entries.values() if item.source.name == "Product walkthroughs"]
     for item in walkthroughs:
         if item.embedded_video_id:
