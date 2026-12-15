@@ -19,6 +19,9 @@ from offers_calendar import calendar_document
 from reconcile_offer import ANNOUNCED, SALE_PAGE, TRIAL_PAGE, offer_notice
 
 PORTFOLIO = "https://israeldi.github.io"
+MONTHSTACK_HOST = "monthstack-product-demo.idiego612.chatgpt.site"
+MONTHSTACK_UPDATES = f"https://{MONTHSTACK_HOST}/updates.xml"
+MONTHSTACK_ENTRY_PREFIX = f"tag:{MONTHSTACK_HOST},"
 SPANISH_BOOK_ROOT = PORTFOLIO + "/the-book-of-fullness/"
 SPANISH_READING_PLAN = SPANISH_BOOK_ROOT + "eclesiastes-en-siete-dias/"
 SPANISH_BOOK_SITE = "https://the-book-of-fullness-global.idiego612.chatgpt.site/"
@@ -52,6 +55,10 @@ TITLE = "Updates from Israel Diego"
 DESCRIPTION = "New resources, product releases and Echoes of Eden videos."
 SHARE_IMAGE = PORTFOLIO + "/assets/images/profile_pic.png"
 PRODUCT_REFERRALS = {
+    "Monthstack": (
+        "https://diego612.gumroad.com/l/ljztne",
+        "Explore Monthstack’s Etsy bookkeeping templates",
+    ),
     "Reconcile": (
         PORTFOLIO + "/reconcile-csv-review-trial/",
         "Try Reconcile with fictional invoice and payment records",
@@ -159,9 +166,11 @@ FERMI_EXAMPLES = Source("Fermi worked examples", FERMI_FEED_URL, FERMI_FEED_URL)
 
 
 PORTFOLIO_UPDATES = Source("Portfolio", PORTFOLIO + "/updates.xml", PORTFOLIO + "/updates.xml")
+MONTHSTACK = Source("Monthstack", MONTHSTACK_UPDATES, MONTHSTACK_UPDATES)
 
 SOURCES = (
     FERMI_EXAMPLES,
+    MONTHSTACK,
     PORTFOLIO_UPDATES,
     youtube_source("Echoes of Eden", CHANNEL),
     RECONCILE,
@@ -320,6 +329,7 @@ PRODUCT_FEED_LINKS = (
     ("ShelfRelay connector updates", EXAMPLE_COMMITS + "integrations/woocommerce.atom", "Atom"),
     ("PatternCopy connector updates", EXAMPLE_COMMITS + "integrations/patterncopy-woocommerce.atom", "Atom"),
     ("Report Evidence Graph releases", REPORT_EVIDENCE_GRAPH.release_root + ".atom", "Atom"),
+    ("Monthstack statement examples", MONTHSTACK_UPDATES, "Atom"),
 )
 LEARNING_FEED_LINKS = (
     ("Web Kit release notes", WEB_KIT.release_root + ".atom", "Atom"),
@@ -591,6 +601,12 @@ def valid_entry(source, entry, identifier, url):
         video = entry.findtext(f"{{{YOUTUBE}}}videoId", "")
         return (entry.findtext(f"{{{YOUTUBE}}}channelId") == source.channel_id
                 and identifier == f"yt:video:{video}" and valid_youtube_url(video, url))
+    if source == MONTHSTACK:
+        return (
+            address.netloc == MONTHSTACK_HOST and not address.query
+            and re.fullmatch(r"/[a-z0-9]+(?:-[a-z0-9]+)*/?", address.path) is not None
+            and re.fullmatch(re.escape(MONTHSTACK_ENTRY_PREFIX) + r"[0-9]{4}:[a-z0-9]+(?:-[a-z0-9]+)*", identifier) is not None
+        )
     if source == FERMI_EXAMPLES and (not address.path.startswith("/quantlab/")
             or {".", ".."}.intersection(unquote(address.path).split("/"))):
         return False
@@ -655,7 +671,9 @@ def parse(source, document):
         updated = timestamp(node.findtext(atom("updated"), ""))
         original = node.findtext(atom("published"))
         published = timestamp(original) if original else updated
-        summary = bounded_text(node, "summary", 380) if source.identity in (PORTFOLIO + "/updates.xml", FERMI_FEED_URL) else ""
+        if source == MONTHSTACK and (not original or not published <= updated <= captured_at):
+            raise ValueError("Invalid Monthstack publication dates")
+        summary = bounded_text(node, "summary", 380) if source in (PORTFOLIO_UPDATES, FERMI_EXAMPLES, MONTHSTACK) else ""
         stats = node.find(f"./{{{MEDIA}}}group/{{{MEDIA}}}community/{{{MEDIA}}}statistics") if source.identity == CHANNEL_URL else None
         views, observed = view_observation(stats.get("views") if stats is not None else None, captured_at, published)
         action = None
@@ -823,7 +841,29 @@ def collect_fermi_examples(source, get):
         return [], True
 
 
+def collect_monthstack(get):
+    try:
+        return parse(MONTHSTACK, get(MONTHSTACK)), False
+    except (OSError, TypeError, ValueError, ET.ParseError) as error:
+        print(f"{MONTHSTACK.name}: release feed unavailable ({error})")
+    previous = BASE + PRODUCT_UPDATES.path
+    try:
+        retained = [
+            node for node in previous_product_entries(get(Source(MONTHSTACK.name, previous, previous)))
+            if [category.get("term") for category in node.findall(atom("category"))] == [MONTHSTACK.name]
+        ]
+        feed = ET.Element(atom("feed"))
+        ET.SubElement(feed, atom("id")).text = MONTHSTACK.identity
+        feed.extend(retained)
+        return parse(MONTHSTACK, ET.tostring(feed)), True
+    except (OSError, TypeError, ValueError, ET.ParseError) as error:
+        print(f"{MONTHSTACK.name}: no verified prior entries available ({error})")
+        return [], True
+
+
 def collect(source, parser):
+    if source == MONTHSTACK:
+        return collect_monthstack(fetch)
     if source == FERMI_EXAMPLES:
         return collect_fermi_examples(source, fetch)
     try:
@@ -1158,7 +1198,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
     echoes_notice = ('<p role="status">Showing previously published Echoes videos while the YouTube feed is temporarily unavailable.</p>'
                      if echoes_retained and subscription in (ALL_UPDATES, ECHOES_UPDATES) else "")
     release_notice = (
-        '<p role="status">Some GitHub release entries show the last published information while the source is temporarily unavailable.</p>'
+        '<p role="status">Some product releases and worked examples use previously published information while their sources recover.</p>'
         if releases_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES, LEARNING_UPDATES) else ""
     )
     video_notice = (
@@ -1336,11 +1376,11 @@ def main():
                 parsed = [replace(item, walkthrough_action=guides.get(item.identifier)) for item in parsed]
             if retained:
                 echoes_retained |= source.identity == CHANNEL_URL
-                releases_retained |= source.format == "github"
+                releases_retained |= source.format == "github" or source == MONTHSTACK
                 product_videos_retained |= source in PRODUCT_VIDEO_SOURCES and bool(parsed)
                 if parsed:
                     print(f"{source.name}: retained previously published entries during source unavailability")
-            if ((not parsed and source not in (*PRODUCT_VIDEO_SOURCES, FERMI_EXAMPLES, REPORT_EVIDENCE_GRAPH))
+            if ((not parsed and source not in (*PRODUCT_VIDEO_SOURCES, FERMI_EXAMPLES, REPORT_EVIDENCE_GRAPH, MONTHSTACK))
                     or len({item.identifier for item in parsed}) != len(parsed)):
                 raise ValueError("Source returned a blank or duplicate entry list")
             for item in parsed:
