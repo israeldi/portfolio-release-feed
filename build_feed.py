@@ -255,6 +255,40 @@ def parse(source, document):
     return entries
 
 
+def retained_echoes(source, document):
+    feed = ET.fromstring(document)
+    expected = BASE + ECHOES_UPDATES.path
+    self_links = [node.get("href") for node in feed.findall(atom("link")) if node.get("rel") == "self"]
+    if (feed.tag != atom("feed") or feed.findtext(atom("id")) != expected or self_links != [expected]
+            or feed.findtext(f"{atom('author')}/{atom('name')}") != "Israel Diego"):
+        raise ValueError("Previous Echoes feed identity did not match")
+    entries = []
+    for node in feed.findall(atom("entry")):
+        identifier = node.findtext(atom("id"), "")
+        video = identifier.removeprefix("yt:video:")
+        url = link_for(node)
+        title = bounded_text(node, "title", 300)
+        categories = [category.get("term") for category in node.findall(atom("category"))]
+        if (identifier != f"yt:video:{video}" or not VIDEO_ID.fullmatch(video) or not title
+                or categories != [source.name]
+                or url not in (f"https://www.youtube.com/watch?v={video}", f"https://www.youtube.com/shorts/{video}")):
+            raise ValueError("Invalid entry in the previous Echoes feed")
+        updated = timestamp(node.findtext(atom("updated"), ""))
+        published = timestamp(node.findtext(atom("published"), ""))
+        entries.append(Entry(source, identifier, url, title, updated, published, ""))
+    return entries
+
+
+def collect(source, parser):
+    try:
+        return list(parser(source, fetch(source))), False
+    except HTTPError as error:
+        if source.identity != CHANNEL_URL or (error.code != 429 and not 500 <= error.code <= 599):
+            raise
+        saved = Source(source.name, BASE + ECHOES_UPDATES.path, BASE + ECHOES_UPDATES.path)
+        return retained_echoes(source, fetch(saved)), True
+
+
 def owned_route(source, url):
     parsed = urlsplit(url)
     return (url.startswith(source.identity) and parsed.netloc == "israeldi.github.io"
@@ -355,7 +389,7 @@ def feed_link(address, label, kind):
             f' <button class="feed-copy" type="button" aria-label="Copy {escape(label)} feed URL" hidden>Copy URL</button></span>')
 
 
-def html_document(entries, subscription):
+def html_document(entries, subscription, *, echoes_retained=False):
     groups = []
     for source in (*SOURCES, LESSONS):
         rows = []
@@ -371,6 +405,8 @@ def html_document(entries, subscription):
                 referral = f'<p><a href="{escape(destination)}">{escape(label)}</a>.</p>'
             groups.append(f"<section><h2>{escape(source.name)}</h2>{referral}<ul>{''.join(rows)}</ul></section>")
     address = BASE + subscription.landing
+    echoes_notice = ('<p>Showing previously published Echoes videos while the YouTube feed is temporarily unavailable.</p>'
+                     if echoes_retained and subscription in (ALL_UPDATES, ECHOES_UPDATES) else "")
     title = escape(subscription.title)
     description = escape(subscription.description)
     available = SUBSCRIPTIONS if subscription == ALL_UPDATES else (subscription,)
@@ -436,6 +472,7 @@ a {{ text-underline-offset: .15em; }}
 </nav>
 <h1>{title}</h1>
 <p>{description}</p>
+{echoes_notice}
 <nav aria-label="Collections">
 {collection_links}
 </nav>
@@ -463,9 +500,13 @@ def sitemap_document():
 def main():
     entries = {item.identifier: item for item in runnable_lessons()}
     parsers = {"atom": parse, "sitemap": parse_walkthroughs, "rss": parse_tutorials, "apple": parse_nib}
+    echoes_retained = False
     for source in SOURCES:
         try:
-            parsed = list(parsers[source.format](source, fetch(source)))
+            parsed, retained = collect(source, parsers[source.format])
+            if retained:
+                echoes_retained = True
+                print("Echoes of Eden: retained the previously published entries during YouTube unavailability")
             if not parsed or len({item.identifier for item in parsed}) != len(parsed):
                 raise ValueError("Source returned a blank or duplicate entry list")
             for item in parsed:
@@ -489,7 +530,9 @@ def main():
         if not selected:
             raise SystemExit(f"{subscription.title} would publish an empty feed")
         documents[output / subscription.path] = atom_document(selected, subscription)
-        documents[output / subscription.landing / "index.html"] = html_document(selected, subscription).encode("utf-8")
+        documents[output / subscription.landing / "index.html"] = html_document(
+            selected, subscription, echoes_retained=echoes_retained
+        ).encode("utf-8")
     for path, document in documents.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(document)
