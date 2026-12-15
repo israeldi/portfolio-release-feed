@@ -1,15 +1,17 @@
 """Publish a subscriber feed from Israel Diego's existing public feeds."""
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from html import escape
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
 from time import sleep
 from urllib.error import HTTPError
-from urllib.parse import unquote, urlsplit
-from urllib.request import Request, urlopen
+from urllib.parse import unquote, urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from xml.etree import ElementTree as ET
 
 PORTFOLIO = "https://israeldi.github.io"
@@ -25,6 +27,7 @@ NIB_ID = 6829138641
 SITEMAP = "http://www.sitemaps.org/schemas/sitemap/0.9"
 VIDEO = "http://www.google.com/schemas/sitemap-video/1.1"
 MAX_RESPONSE = 2 * 1024 * 1024
+MAX_WALKTHROUGH_HTML = 300_000
 TITLE = "Updates from Israel Diego"
 DESCRIPTION = "New resources, product releases and Echoes of Eden videos."
 SHARE_IMAGE = PORTFOLIO + "/assets/images/profile_pic.png"
@@ -48,6 +51,27 @@ PRODUCT_REFERRALS = {
     "Nib’s Little Kitchen": (
         PORTFOLIO + "/nibs-little-kitchen-support/press.html",
         "Open the Nib’s Little Kitchen press kit and gameplay footage",
+    ),
+}
+
+
+# Each destination must still appear on its corresponding public walkthrough.
+WALKTHROUGH_ACTIONS = {
+    "/products/access-file-extractor-demo/": PORTFOLIO + "/flamingo-api-operations/#access-export",
+    "/products/archiveproof-demo/": PORTFOLIO + "/archiveproof/same-page/",
+    "/products/calcreceipt-demo/": PORTFOLIO + "/calcreceipt/",
+    "/products/chartreceipt-demo/": PORTFOLIO + "/chartreceipt/",
+    "/products/creativepack-zip-preflight/": PORTFOLIO + "/creativepack/#check-the-byte-budget-before-processing",
+    "/products/editionreceipt-demo/": PORTFOLIO + "/editionreceipt/",
+    "/products/guidebranch-demo/": "https://guidebranch-demo.idiego612.chatgpt.site/",
+    "/products/localereceipt-demo/": PORTFOLIO + "/localereceipt/",
+    "/products/patterncopy-demo/": PORTFOLIO + "/patterncopy/",
+    "/products/reconcile-invoice-payment-walkthrough/": "https://reconcile-spreadsheet-review.idiego612.chatgpt.site/walkthrough/",
+    "/products/report-evidence-graph-demo/": PORTFOLIO + "/report-evidence-graph-relate/",
+    "/products/shelfrelay-onix-demo/": PORTFOLIO + "/shelfrelay-onix/",
+    "/products/technical-workflow-motion/": (
+        "https://github.com/israeldi/lane-f-technical-vector-example/"
+        "blob/bf0ac3d3dab9eacce3948475ecbb3d4e8f8e1653/motion/README.md"
     ),
 }
 
@@ -171,6 +195,7 @@ class Entry:
     summary: str
     public_views: int | None = None
     views_observed_at: datetime | None = None
+    walkthrough_action: tuple[str, str] | None = None
 
 
 def atom(name):
@@ -450,6 +475,57 @@ def parse_walkthroughs(source, document):
         yield Entry(source, url, url, title, published, published, summary)
 
 
+class WalkthroughAction(HTMLParser):
+    def __init__(self, page_url, destination):
+        super().__init__()
+        self.page_url = page_url
+        self.destination = destination
+        self.parts = None
+        self.label = None
+
+    def handle_starttag(self, tag, attributes):
+        href = dict(attributes).get("href")
+        if tag == "a" and self.label is None and href and urljoin(self.page_url, href) == self.destination:
+            self.parts = []
+
+    def handle_data(self, data):
+        if self.parts is not None:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.parts is not None:
+            self.label = clip("".join(self.parts), 140) or None
+            self.parts = None
+
+
+class NoWalkthroughRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def confirm_walkthrough_action(item):
+    destination = WALKTHROUGH_ACTIONS.get(urlsplit(item.url).path)
+    if destination is None:
+        return item
+    request = Request(item.url, headers={"User-Agent": "IsraelDiegoPortfolioFeed/1.0", "Accept": "text/html"})
+    try:
+        with build_opener(NoWalkthroughRedirect()).open(request, timeout=8) as response:
+            if (response.status != 200 or response.geturl() != item.url
+                    or response.headers.get_content_type() != "text/html"):
+                return item
+            raw = response.read(MAX_WALKTHROUGH_HTML + 1)
+        if len(raw) > MAX_WALKTHROUGH_HTML:
+            return item
+        action = WalkthroughAction(item.url, destination)
+        action.feed(raw.decode("utf-8-sig"))
+        action.close()
+        if action.label:
+            return replace(item, walkthrough_action=(destination, action.label))
+    except (OSError, ValueError):
+        pass
+    return item
+
+
 def parse_nib(source, document):
     lookup = json.loads(document)
     records = lookup.get("results", [])
@@ -502,7 +578,7 @@ def atom_document(entries, subscription):
             ET.SubElement(entry, atom("summary"), type="text").text = item.summary
         referral = None
         if subscription in (ALL_UPDATES, PRODUCT_UPDATES):
-            referral = PRODUCT_REFERRALS.get(item.source.name)
+            referral = item.walkthrough_action or PRODUCT_REFERRALS.get(item.source.name)
         if subscription in (ALL_UPDATES, LEARNING_UPDATES) and referral is None:
             referral = learning_referral(item)
         if referral:
@@ -539,7 +615,7 @@ def html_document(entries, subscription, *, echoes_retained=False):
         for item in (item for item in entries if item.source == source):
             day = item.published.date()
             summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
-            referral = learning_referral(item) if subscription == LEARNING_UPDATES else None
+            referral = learning_referral(item) if subscription == LEARNING_UPDATES else item.walkthrough_action
             next_step = referral_link(*referral) if referral else ""
             rows.append(f'<li><time datetime="{day}">{day:%b %d, %Y}</time> '
                         f'<a href="{escape(item.url)}">{escape(item.title)}</a>{summary}{next_step}</li>')
@@ -669,6 +745,12 @@ def main():
                     entries[item.identifier] = item
         except (OSError, TypeError, ValueError, ET.ParseError) as error:
             raise SystemExit(f"{source.name}: {error}") from error
+    walkthroughs = [item for item in entries.values() if item.source.name == "Product walkthroughs"]
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        confirmed = list(pool.map(confirm_walkthrough_action, walkthroughs))
+    for item in confirmed:
+        entries[item.identifier] = item
+    print(f"Product walkthroughs with a confirmed next step: {sum(bool(item.walkthrough_action) for item in confirmed)}/{len(confirmed)}")
     ordered = sorted(entries.values(), key=lambda item: (item.published, item.identifier), reverse=True)
     output = Path("_site")
     output.mkdir(exist_ok=True)
