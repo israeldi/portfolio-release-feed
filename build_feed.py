@@ -26,6 +26,7 @@ MAX_RESPONSE = 2 * 1024 * 1024
 TITLE = "Updates from Israel Diego"
 DESCRIPTION = "New resources, product releases and Echoes of Eden videos."
 SHARE_IMAGE = PORTFOLIO + "/assets/images/profile_pic.png"
+RECONCILE_TRIAL = PORTFOLIO + "/reconcile-csv-review-trial/"
 
 
 @dataclass(frozen=True)
@@ -299,7 +300,11 @@ def html_document(entries, subscription):
             rows.append(f'<li><time datetime="{day}">{day:%b %d, %Y}</time> '
                         f'<a href="{escape(item.url)}">{escape(item.title)}</a>{summary}</li>')
         if rows:
-            groups.append(f"<section><h2>{escape(source.name)}</h2><ul>{''.join(rows)}</ul></section>")
+            trial = ""
+            if subscription == PRODUCT_UPDATES and source.name == "Reconcile":
+                trial = (f'<p><a href="{RECONCILE_TRIAL}">'
+                         'Try Reconcile with fictional invoice and payment records</a>.</p>')
+            groups.append(f"<section><h2>{escape(source.name)}</h2>{trial}<ul>{''.join(rows)}</ul></section>")
     address = BASE + subscription.landing
     title = escape(subscription.title)
     description = escape(subscription.description)
