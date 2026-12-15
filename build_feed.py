@@ -33,6 +33,8 @@ PRODUCT_VIDEO_START = datetime(2026, 12, 15, 9, 35, tzinfo=timezone.utc)
 NIB_ID = 6829138641
 NIB_NAME = "Nib’s Little Kitchen"
 NIB_SUPPORT = PORTFOLIO + "/nibs-little-kitchen-support/"
+NIB_PHONE_PREVIEW = NIB_SUPPORT + "gameplay.html#phone-preview"
+NIB_PHONE_PREVIEW_LABEL = "Watch the phone-size gameplay preview"
 SITEMAP = "http://www.sitemaps.org/schemas/sitemap/0.9"
 VIDEO = "http://www.google.com/schemas/sitemap-video/1.1"
 MAX_RESPONSE = 2 * 1024 * 1024
@@ -127,7 +129,7 @@ RECONCILE_BROWSER = "https://reconcile-spreadsheet-review.idiego612.chatgpt.site
 RECONCILE_VIDEO_ACTION = (RECONCILE_BROWSER + "/try/", "Try Reconcile in your browser")
 PRODUCT_VIDEO_ACTIONS = {
     "9cIiwEyw29U": (PORTFOLIO + "/practice/sql-day-7-retention/", "Run the free SQL cohort exercise"),
-    "TltfrMKLZdE": (NIB_SUPPORT + "gameplay.html#phone-preview", "Watch more gameplay and find parent information"),
+    "TltfrMKLZdE": (NIB_PHONE_PREVIEW, "Watch more gameplay and find parent information"),
     "fNOiFI0AqOQ": (PORTFOLIO + "/practice/python-data-science-exercises/", "Try the free Python practice exercises"),
     "akLxC-i4TdI": (RECONCILE_BROWSER + "/walkthrough/", "Work through the fictional spreadsheet example"),
 }
@@ -814,10 +816,14 @@ def entry_description(item, referral):
     return summary + referral_link(*referral) if referral else summary
 
 
-def add_learning_feed_links(parent):
-    for label, url, kind in LEARNING_FEED_LINKS:
-        ET.SubElement(parent, atom("link"), rel="related", href=url, title=label,
-                      type=f"application/{kind.lower()}+xml")
+def add_collection_related_links(parent, subscription):
+    if subscription == LEARNING_UPDATES:
+        for label, url, kind in LEARNING_FEED_LINKS:
+            ET.SubElement(parent, atom("link"), rel="related", href=url, title=label,
+                          type=f"application/{kind.lower()}+xml")
+    if subscription == NIB_UPDATES:
+        ET.SubElement(parent, atom("link"), rel="related", href=NIB_PHONE_PREVIEW,
+                      title=NIB_PHONE_PREVIEW_LABEL, type="text/html")
 
 
 def atom_document(entries, subscription):
@@ -836,8 +842,7 @@ def atom_document(entries, subscription):
     if subscription == PRODUCT_UPDATES:
         for label, url in FOLLOW_LINKS[PRODUCT_UPDATES]:
             ET.SubElement(feed, atom("link"), rel="related", href=url, title=label, type="text/html")
-    if subscription == LEARNING_UPDATES:
-        add_learning_feed_links(feed)
+    add_collection_related_links(feed, subscription)
     for item in entries:
         entry = ET.SubElement(feed, atom("entry"))
         ET.SubElement(entry, atom("id")).text = item.identifier
@@ -878,8 +883,7 @@ def rss_document(entries, subscription):
     latest = max(item.updated for item in entries)
     ET.SubElement(channel, "lastBuildDate").text = format_datetime(latest.astimezone(timezone.utc), usegmt=True)
     ET.SubElement(channel, atom("link"), rel="self", href=BASE + rss_path(subscription), type="application/rss+xml")
-    if subscription == LEARNING_UPDATES:
-        add_learning_feed_links(channel)
+    add_collection_related_links(channel, subscription)
     for item in entries:
         entry = ET.SubElement(channel, "item")
         ET.SubElement(entry, "title").text = item.title
@@ -940,6 +944,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
     )
     title = escape(subscription.title)
     description = escape(subscription.description)
+    nib_preview = referral_link(NIB_PHONE_PREVIEW, NIB_PHONE_PREVIEW_LABEL) if subscription == NIB_UPDATES else ""
     available = SUBSCRIPTIONS if subscription == ALL_UPDATES else (subscription,)
     autodiscovery = "\n".join(
         f'<link rel="alternate" href="{BASE}{feed.path}" type="application/atom+xml" '
@@ -1029,6 +1034,7 @@ a {{ text-underline-offset: .15em; }}
 </nav>
 <h1>{title}</h1>
 <p>{description}</p>
+{nib_preview}
 {echoes_notice}
 {release_notice}
 {video_notice}
