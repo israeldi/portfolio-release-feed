@@ -28,6 +28,8 @@ CHANNEL = "UCNtOMGF2JZCi3nDs-1kBV2A"
 CHANNEL_URL = "https://www.youtube.com/channel/" + CHANNEL
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
 NIB_ID = 6829138641
+NIB_NAME = "Nib’s Little Kitchen"
+NIB_SUPPORT = PORTFOLIO + "/nibs-little-kitchen-support/"
 SITEMAP = "http://www.sitemaps.org/schemas/sitemap/0.9"
 VIDEO = "http://www.google.com/schemas/sitemap-video/1.1"
 MAX_RESPONSE = 2 * 1024 * 1024
@@ -52,8 +54,8 @@ PRODUCT_REFERRALS = {
         PORTFOLIO + "/products/creativepack-zip-preflight/",
         "Watch the free CreativePack ZIP-budget preflight",
     ),
-    "Nib’s Little Kitchen": (
-        PORTFOLIO + "/nibs-little-kitchen-support/press.html",
+    NIB_NAME: (
+        NIB_SUPPORT + "press.html",
         "Open the Nib’s Little Kitchen press kit and gameplay footage",
     ),
 }
@@ -109,7 +111,7 @@ SOURCES = (
            PORTFOLIO + "/products/", format="sitemap"),
     Source("R tutorials", PORTFOLIO + "/r-tutorials/feed.xml",
            PORTFOLIO + "/r-tutorials/", format="rss"),
-    Source("Nib’s Little Kitchen", f"https://itunes.apple.com/lookup?id={NIB_ID}&country=us",
+    Source(NIB_NAME, f"https://itunes.apple.com/lookup?id={NIB_ID}&country=us",
            "com.israeldi.nibslittlekitchen", format="apple"),
 )
 
@@ -185,7 +187,15 @@ LEARNING_UPDATES = Subscription(
     "Runnable Python, R, SQL, and quantitative finance lessons with free access.",
     frozenset({LESSONS.name, PRACTICE_LESSONS.name, "R tutorials"}),
 )
-SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES)
+NIB_UPDATES = Subscription(
+    "nib.xml",
+    "nib/",
+    "Nib App Store updates",
+    f"{NIB_NAME} App Store updates",
+    "Follow the latest US App Store release for Nib’s Little Kitchen on iPhone and iPad.",
+    frozenset({NIB_NAME}),
+)
+SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, NIB_UPDATES)
 QUANT_LAB_FEED = ("Quant Lab interactive notes", PORTFOLIO + "/quantlab/feed.xml")
 FOLLOW_LINKS = {
     PRODUCT_UPDATES: (
@@ -197,6 +207,7 @@ FOLLOW_LINKS = {
         ("Echoes of Eden on YouTube", CHANNEL_URL),
         ("Echoes of Eden on Spotify", "https://open.spotify.com/show/1YejlUOoDaJ6uZk5ePK5Zy"),
     ),
+    NIB_UPDATES: (("Official Nib gameplay and parent support", NIB_SUPPORT),),
     LEARNING_UPDATES: (
         ("Python and SQL newsletter on LinkedIn",
          "https://www.linkedin.com/newsletters/python-and-sql-practice-notes-7535889081625624576/"),
@@ -602,7 +613,7 @@ def parse_nib(source, document):
             or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", version)):
         raise ValueError("Nib App Store listing identity did not match")
     published = timestamp(app.get("currentVersionReleaseDate", ""))
-    title = f"Nib’s Little Kitchen {version} for iPhone and iPad"
+    title = f"{NIB_NAME} {version} for iPhone and iPad"
     return [Entry(source, store + "#version-" + version, store, title, published, published, "Available on the App Store.")]
 
 
@@ -646,7 +657,7 @@ def atom_document(entries, subscription):
         if item.summary:
             ET.SubElement(entry, atom("summary"), type="text").text = item.summary
         referral = None
-        if subscription in (ALL_UPDATES, PRODUCT_UPDATES):
+        if subscription in (ALL_UPDATES, PRODUCT_UPDATES, NIB_UPDATES):
             referral = item.walkthrough_action or PRODUCT_REFERRALS.get(item.source.name)
         if subscription in (ALL_UPDATES, LEARNING_UPDATES) and referral is None:
             referral = learning_referral(item)
@@ -690,7 +701,7 @@ def html_document(entries, subscription, *, echoes_retained=False):
                         f'<a href="{escape(item.url)}">{escape(item.title)}</a>{summary}{next_step}</li>')
         if rows:
             referral = ""
-            if subscription == PRODUCT_UPDATES and source.name in PRODUCT_REFERRALS:
+            if subscription in (PRODUCT_UPDATES, NIB_UPDATES) and source.name in PRODUCT_REFERRALS:
                 referral = referral_link(*PRODUCT_REFERRALS[source.name])
             groups.append(f"<section><h2>{escape(source.name)}</h2>{referral}<ul>{''.join(rows)}</ul></section>")
     address = BASE + subscription.landing
