@@ -25,6 +25,7 @@ VIDEO = "http://www.google.com/schemas/sitemap-video/1.1"
 MAX_RESPONSE = 2 * 1024 * 1024
 TITLE = "Updates from Israel Diego"
 DESCRIPTION = "New resources, product releases and Echoes of Eden videos."
+SHARE_IMAGE = PORTFOLIO + "/assets/images/profile_pic.png"
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,30 @@ SOURCES = (
     Source("Nib’s Little Kitchen", f"https://itunes.apple.com/lookup?id={NIB_ID}&country=us",
            "com.israeldi.nibslittlekitchen", format="apple"),
 )
+
+
+@dataclass(frozen=True)
+class Subscription:
+    path: str
+    title: str
+    description: str
+    sources: frozenset[str]
+
+
+ALL_UPDATES = Subscription("feed.xml", TITLE, DESCRIPTION, frozenset(source.name for source in SOURCES))
+PRODUCT_UPDATES = Subscription(
+    "products.xml",
+    "Product releases and walkthroughs from Israel Diego",
+    "Recent releases and worked examples for Reconcile, Flamingo tools, Nib’s Little Kitchen, and other products.",
+    frozenset({"Reconcile", "Flamingo tools", "Product walkthroughs", "Nib’s Little Kitchen"}),
+)
+ECHOES_UPDATES = Subscription(
+    "echoes.xml",
+    "Echoes of Eden releases",
+    "Recent Echoes of Eden videos.",
+    frozenset({"Echoes of Eden"}),
+)
+SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES)
 
 
 @dataclass(frozen=True)
@@ -230,16 +255,17 @@ def parse_nib(source, document):
     return [Entry(source, store + "#version-" + version, store, title, published, published, "Available on the App Store.")]
 
 
-def atom_document(entries):
+def atom_document(entries, subscription):
     ET.register_namespace("", ATOM)
     feed = ET.Element(atom("feed"))
-    ET.SubElement(feed, atom("title")).text = TITLE
-    ET.SubElement(feed, atom("subtitle")).text = DESCRIPTION
-    ET.SubElement(feed, atom("id")).text = BASE + "feed.xml"
+    ET.SubElement(feed, atom("title")).text = subscription.title
+    ET.SubElement(feed, atom("subtitle")).text = subscription.description
+    address = BASE + subscription.path
+    ET.SubElement(feed, atom("id")).text = address
     ET.SubElement(feed, atom("updated")).text = max(item.updated for item in entries).isoformat()
     author = ET.SubElement(feed, atom("author"))
     ET.SubElement(author, atom("name")).text = "Israel Diego"
-    ET.SubElement(feed, atom("link"), rel="self", href=BASE + "feed.xml", type="application/atom+xml")
+    ET.SubElement(feed, atom("link"), rel="self", href=address, type="application/atom+xml")
     ET.SubElement(feed, atom("link"), rel="alternate", href=BASE, type="text/html")
     for item in entries:
         entry = ET.SubElement(feed, atom("entry"))
@@ -265,6 +291,11 @@ def html_document(entries):
             rows.append(f'<li><time datetime="{day}">{day:%b %d, %Y}</time> '
                         f'<a href="{escape(item.url)}">{escape(item.title)}</a>{summary}</li>')
         groups.append(f"<section><h2>{escape(source.name)}</h2><ul>{''.join(rows)}</ul></section>")
+    autodiscovery = "\n".join(
+        f'<link rel="alternate" href="{BASE}{subscription.path}" type="application/atom+xml" '
+        f'title="{escape(subscription.title)}">'
+        for subscription in SUBSCRIPTIONS
+    )
     return f"""<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -272,7 +303,17 @@ def html_document(entries):
 <title>{TITLE}</title>
 <meta name="description" content="{DESCRIPTION}">
 <link rel="canonical" href="{BASE}">
-<link rel="alternate" href="{BASE}feed.xml" type="application/atom+xml" title="{TITLE}">
+{autodiscovery}
+<meta property="og:type" content="website">
+<meta property="og:title" content="{TITLE}">
+<meta property="og:description" content="{DESCRIPTION}">
+<meta property="og:url" content="{BASE}">
+<meta property="og:image" content="{SHARE_IMAGE}">
+<meta property="og:image:alt" content="Portrait of Israel Diego">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{TITLE}">
+<meta name="twitter:description" content="{DESCRIPTION}">
+<meta name="twitter:image" content="{SHARE_IMAGE}">
 <style>
 :root {{ color-scheme: light dark; font: 100%/1.55 system-ui, sans-serif; }}
 body {{ margin: 0; }}
@@ -294,7 +335,12 @@ a {{ text-underline-offset: .15em; }}
 </nav>
 <h1>{TITLE}</h1>
 <p>{DESCRIPTION}</p>
-<p><a href="feed.xml">Subscribe in a feed reader</a></p>
+<nav aria-label="Subscribe in a feed reader">
+<a href="{ALL_UPDATES.path}">All updates</a>
+<a href="{PRODUCT_UPDATES.path}">Product releases and walkthroughs</a>
+<a href="{ECHOES_UPDATES.path}">Echoes of Eden videos</a>
+<a href="{PORTFOLIO}/r-tutorials/feed.xml">Full-text R tutorials</a>
+</nav>
 {''.join(groups)}
 </main>
 </html>
@@ -320,7 +366,14 @@ def main():
     ordered = sorted(entries.values(), key=lambda item: (item.published, item.identifier), reverse=True)
     output = Path("_site")
     output.mkdir(exist_ok=True)
-    (output / "feed.xml").write_bytes(atom_document(ordered))
+    documents = {}
+    for subscription in SUBSCRIPTIONS:
+        selected = [item for item in ordered if item.source.name in subscription.sources]
+        if not selected:
+            raise SystemExit(f"{subscription.title} would publish an empty feed")
+        documents[subscription.path] = atom_document(selected, subscription)
+    for path, document in documents.items():
+        (output / path).write_bytes(document)
     (output / "index.html").write_text(html_document(ordered), encoding="utf-8")
     for source in SOURCES:
         print(f"{source.name}: {sum(item.source == source for item in ordered)} entries")
