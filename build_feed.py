@@ -1209,6 +1209,9 @@ def main():
             parsed, retained = collect(source, parsers[source.format])
             if source.identity == CHANNEL_URL:
                 guides = collect_echoes_guide_links(source, fetch)
+                guides.setdefault(
+                    "yt:video:9SvsoSdtjAc", (ECHOES_ROOT + "why-did-jesus-wait/", ECHOES_GUIDE_LABEL),
+                )
                 parsed = [replace(item, walkthrough_action=guides.get(item.identifier)) for item in parsed]
             if retained:
                 echoes_retained |= source.identity == CHANNEL_URL
