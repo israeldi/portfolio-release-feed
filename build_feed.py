@@ -14,10 +14,12 @@ from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from xml.etree import ElementTree as ET
 
+from offers_calendar import calendar_document
 from reconcile_offer import ANNOUNCED, SALE_PAGE, TRIAL_PAGE, offer_notice
 
 PORTFOLIO = "https://israeldi.github.io"
 BASE = PORTFOLIO + "/portfolio-release-feed/"
+OFFERS_CALENDAR = "offers.ics"
 ATOM = "http://www.w3.org/2005/Atom"
 YOUTUBE = "http://www.youtube.com/xml/schemas/2015"
 MEDIA = "http://search.yahoo.com/mrss/"
@@ -717,6 +719,14 @@ def html_document(entries, subscription, *, echoes_retained=False):
             f'<p><a href="{BASE}subscriptions.opml" download="israel-diego-feeds.opml">Download the three topic feeds (OPML)</a>. '
             'Import the file in your feed reader to follow products, Echoes of Eden, and free lessons.</p>'
         )
+    offers_subscription = ""
+    if subscription in (ALL_UPDATES, PRODUCT_UPDATES):
+        calendar_url = BASE + OFFERS_CALENDAR
+        offers_subscription = (
+            '<p>Follow verified sale dates in your calendar. '
+            + feed_link(calendar_url, "Offers calendar", "iCalendar")
+            + ' Add the URL as a calendar subscription to receive updates.</p>'
+        )
     collection_links = "\n".join(collections)
     feed_links = "\n".join(feeds)
     routes = ((link for links in FOLLOW_LINKS.values() for link in links)
@@ -774,6 +784,7 @@ a {{ text-underline-offset: .15em; }}
 {feed_links}
 </nav>
 {subscription_bundle}
+{offers_subscription}
 <p id="feed-status" role="status" aria-live="polite"></p>
 <nav class="platform-links" aria-label="Follow on other platforms">
 {platform_links}
@@ -832,6 +843,7 @@ def main():
     documents = {
         output / "sitemap.xml": sitemap_document(),
         output / "subscriptions.opml": subscription_list(),
+        output / OFFERS_CALENDAR: calendar_document(notice[1] if notice else None),
         output / "copy-feed.js": Path(__file__).with_name("copy-feed.js").read_bytes(),
     }
     for subscription in SUBSCRIPTIONS:
