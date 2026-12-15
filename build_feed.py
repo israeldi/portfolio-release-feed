@@ -14,6 +14,8 @@ from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from xml.etree import ElementTree as ET
 
+from reconcile_offer import ANNOUNCED, SALE_PAGE, TRIAL_PAGE, offer_notice
+
 PORTFOLIO = "https://israeldi.github.io"
 BASE = PORTFOLIO + "/portfolio-release-feed/"
 ATOM = "http://www.w3.org/2005/Atom"
@@ -91,11 +93,13 @@ def github_source(name, repository, repository_id):
     return Source(name, releases_api, f"tag:github.com,2008:Repository/{repository_id}/", root, format="github")
 
 
+RECONCILE = github_source("Reconcile", "reconcile-csv-review-trial", "1485894273")
+
 SOURCES = (
     Source("Portfolio", PORTFOLIO + "/updates.xml", PORTFOLIO + "/updates.xml"),
     Source("Echoes of Eden", "https://www.youtube.com/feeds/videos.xml?channel_id=" + CHANNEL,
            CHANNEL_URL),
-    github_source("Reconcile", "reconcile-csv-review-trial", "1485894273"),
+    RECONCILE,
     github_source("Flamingo tools", "flamingo-api-examples", "1441138352"),
     github_source("Flamingo File Tools MCP", "flamingo-file-tools-mcp", "1441389691"),
     github_source("CreativePack", "creativepack-optimize-action", "1441261586"),
@@ -765,6 +769,11 @@ def main():
     for item in confirmed:
         entries[item.identifier] = item
     print(f"Product walkthroughs with a confirmed next step: {sum(bool(item.walkthrough_action) for item in confirmed)}/{len(confirmed)}")
+    notice = offer_notice(datetime.now(timezone.utc))
+    if notice:
+        title, summary, revised = notice
+        entries[SALE_PAGE] = Entry(RECONCILE, SALE_PAGE, SALE_PAGE, title, revised, ANNOUNCED, summary,
+                                   walkthrough_action=(TRIAL_PAGE, "Try the free Reconcile example"))
     ordered = sorted(entries.values(), key=lambda item: (item.published, item.identifier), reverse=True)
     output = Path("_site")
     output.mkdir(exist_ok=True)
