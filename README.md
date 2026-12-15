@@ -32,6 +32,12 @@ To follow confirmed sale dates, add the [offers calendar URL](https://israeldi.g
 
 Each collection also publishes an RSS 2.0 feed for readers and services that use RSS items. Open the collection page for its RSS address, including [product updates](https://israeldi.github.io/portfolio-release-feed/products-rss.xml) and [Echoes of Eden](https://israeldi.github.io/portfolio-release-feed/echoes-rss.xml). Atom and RSS carry the same topics and original publication dates. Choose one format per collection.
 
+Follow [Statistical learning in R](https://israeldi.github.io/portfolio-release-feed/r/) in
+[Atom](https://israeldi.github.io/portfolio-release-feed/r.xml) or
+[RSS](https://israeldi.github.io/portfolio-release-feed/r-rss.xml).
+It collects R lessons from the first-party full-text feed and the portfolio updates, keeps one entry per
+lesson, and links readers to the R practice kit and workbook preview.
+
 Free Learning links to [full-text R tutorials](https://israeldi.github.io/r-tutorials/feed.xml) and [Quant Lab notes](https://israeldi.github.io/quantlab/feed.xml) on its collection page and in both feed formats.
 
 The sitemap keeps a date for each collection's last significant change. The publisher compares main content and links with fingerprints from the previous public build. Routine refreshes and temporary source notices preserve the date. A missing or unverified date is omitted.

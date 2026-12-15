@@ -170,6 +170,8 @@ FERMI_EXAMPLES = Source("Fermi worked examples", FERMI_FEED_URL, FERMI_FEED_URL)
 
 PORTFOLIO_UPDATES = Source("Portfolio", PORTFOLIO + "/updates.xml", PORTFOLIO + "/updates.xml")
 MONTHSTACK = Source("Monthstack", MONTHSTACK_UPDATES, MONTHSTACK_UPDATES)
+R_TUTORIALS = Source("R tutorials", R_TUTORIALS_FEED_URL, PORTFOLIO + "/r-tutorials/", format="rss")
+R_TUTORIAL_ROUTE = re.compile(re.escape(R_TUTORIALS.identity) + r"[a-z0-9]+(?:-[a-z0-9]+)*/")
 
 SOURCES = (
     FERMI_EXAMPLES,
@@ -185,8 +187,7 @@ SOURCES = (
     REPORT_EVIDENCE_GRAPH,
     Source("Product walkthroughs", PORTFOLIO + "/products/video-sitemap.xml",
            PORTFOLIO + "/products/", format="sitemap"),
-    Source("R tutorials", R_TUTORIALS_FEED_URL,
-           PORTFOLIO + "/r-tutorials/", format="rss"),
+    R_TUTORIALS,
     Source(NIB_NAME, f"https://itunes.apple.com/lookup?id={NIB_ID}&country=us",
            "com.israeldi.nibslittlekitchen", format="apple"),
     *PRODUCT_VIDEO_SOURCES,
@@ -198,6 +199,7 @@ PRACTICE_LESSONS = Source("SQL and quantitative finance lessons", PORTFOLIO + "/
 SQL_INVOICES = LESSONS.identity + "a8441c10ac200ed29121a7fc43e75310"
 SQL_RETENTION = "https://github.com/israeldi/israeldi/blob/main/ds-ml-interview-masterpack-free-preview.md"
 SQL_MACHINE_COUNTS = PORTFOLIO + "/practice/sql-count-readings-by-machine/"
+R_HELD_OUT_RIGS = LESSONS.identity + "c53def5c3f58ae2c5fcf4e24a0d490a1"
 PYTHON_PANDAS_PIVOT = LESSONS.identity + "a4fd5c1052c1b46e00d90e162453819f"
 PYTHON_REALIZED_VOLATILITY = LESSONS.identity + "1a57e70e4f755532620b3f61cd9182d5"
 PYTHON_CSV_RECORDS = PORTFOLIO + "/practice/python-count-csv-records/"
@@ -241,7 +243,7 @@ LEARNING_REFERRALS = {
         PORTFOLIO + "/practice/python-data-science-exercises/",
         "Practice more Python exercises and see the companion workbook",
     ),
-    LESSONS.identity + "c53def5c3f58ae2c5fcf4e24a0d490a1": R_WORKBOOK,
+    R_HELD_OUT_RIGS: R_WORKBOOK,
     PYTHON_REALIZED_VOLATILITY: QUANT_FINANCE,
     SQL_INVOICES: PRODUCT_REFERRALS["Reconcile"],
     SQL_MACHINE_COUNTS: (SQL_MACHINE_COUNTS + "Count-Readings-by-Machine.sql", "Download the SQLite query"),
@@ -312,7 +314,7 @@ LEARNING_UPDATES = Subscription(
     "Free learning",
     "Free Python, R, SQL, and web publishing lessons from Israel Diego",
     "Free worked lessons in Python, R, SQL, quantitative finance, and publishing with GitHub Pages.",
-    frozenset({LESSONS.name, PRACTICE_LESSONS.name, "R tutorials", FERMI_EXAMPLES.name, WEB_KIT.name, QUANT_NOTES.name}),
+    frozenset({LESSONS.name, PRACTICE_LESSONS.name, R_TUTORIALS.name, FERMI_EXAMPLES.name, WEB_KIT.name, QUANT_NOTES.name}),
 )
 PYTHON_UPDATES = Subscription(
     "python.xml",
@@ -321,6 +323,14 @@ PYTHON_UPDATES = Subscription(
     "Free Python practice notes by Israel Diego",
     "English-language Python exercises with worked examples and fictional data.",
     frozenset({LESSONS.name}),
+)
+R_UPDATES = Subscription(
+    "r.xml",
+    "r/",
+    "Statistical learning in R",
+    "Free statistical learning exercises in R by Israel Diego",
+    "Run R examples on grouped validation, evaluating prediction error, and preventing forecast leakage.",
+    frozenset({R_TUTORIALS.name}),
 )
 FINANCE_UPDATES = Subscription(
     "finance.xml",
@@ -349,7 +359,7 @@ SPANISH_BOOK_UPDATES = Subscription(
 )
 SUBSCRIPTIONS = (
     ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES,
-    FINANCE_UPDATES, NIB_UPDATES, SPANISH_BOOK_UPDATES,
+    R_UPDATES, FINANCE_UPDATES, NIB_UPDATES, SPANISH_BOOK_UPDATES,
 )
 EXAMPLE_COMMITS = "https://github.com/israeldi/flamingo-api-examples/commits/main/"
 PRODUCT_FEED_LINKS = (
@@ -374,9 +384,11 @@ RELATED_FEED_LINKS = {
     PRODUCT_UPDATES: PRODUCT_FEED_LINKS,
     LEARNING_UPDATES: (
         ("Python practice notes", BASE + PYTHON_UPDATES.path, "Atom"),
+        ("Statistical learning in R", BASE + R_UPDATES.path, "Atom"),
         ("Quantitative finance lessons", BASE + FINANCE_UPDATES.path, "Atom"),
         *LEARNING_FEED_LINKS,
     ),
+    R_UPDATES: (("Full-text R tutorials", R_TUTORIALS_FEED_URL, "RSS"),),
     FINANCE_UPDATES: (
         ("Quant Lab interactive notes", QUANT_NOTE_FEED, "Atom"),
         ("Portfolio rebalancing worksheet updates", PORTFOLIO_REBALANCING_REVISIONS.url, "Atom"),
@@ -390,6 +402,10 @@ GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN = (
     "&utm_campaign=portfolio_subscription_catalog"
 )
 FOLLOW_LINKS = {
+    R_UPDATES: (
+        ("Browse the R tutorials and download the practice kit", R_TUTORIALS.identity),
+        ("Preview the Statistical Learning in R workbook", R_WORKBOOK[0]),
+    ),
     FINANCE_UPDATES: (
         ("Browse Quant Lab workshops and notebooks", PORTFOLIO + "/quantlab/"),
         ("Try the free realized volatility exercise", QUANT_FINANCE[0]),
@@ -437,6 +453,11 @@ class Entry:
     walkthrough_action: tuple[str, str] | None = None
     embedded_video_id: str | None = None
     language: str = ""
+
+
+def r_lesson_entry(item):
+    return ((item.source == LESSONS and item.identifier == R_HELD_OUT_RIGS)
+            or (item.source in (R_TUTORIALS, PORTFOLIO_UPDATES) and bool(R_TUTORIAL_ROUTE.fullmatch(item.url))))
 
 
 def spanish_book_entry(item):
@@ -556,7 +577,7 @@ def runnable_lessons():
             "Diagnose duplicate keys, then decide whether to aggregate rows or preserve each observation.",
         ),
         (
-            LESSONS.identity + "c53def5c3f58ae2c5fcf4e24a0d490a1",
+            R_HELD_OUT_RIGS,
             "Compare a random forest and linear regression on unseen rigs in R",
             "2026-12-15T03:57:08Z",
             "Compare both models with group-based validation and evaluate the selected model on held-out rigs.",
@@ -642,6 +663,8 @@ def valid_entry(source, entry, identifier, url):
     address = urlsplit(url)
     if address.scheme != "https" or address.username or address.password or address.fragment:
         return False
+    if source == R_TUTORIALS:
+        return url == identifier and bool(R_TUTORIAL_ROUTE.fullmatch(url))
     if source.release_root:
         if not url.startswith(source.release_root + "/tag/") or address.query:
             return False
@@ -733,7 +756,8 @@ def parse(source, document):
         published = timestamp(original) if original else updated
         if source == MONTHSTACK and (not original or not published <= updated <= captured_at):
             raise ValueError("Invalid Monthstack publication dates")
-        summary = bounded_text(node, "summary", 380) if source in (PORTFOLIO_UPDATES, FERMI_EXAMPLES, MONTHSTACK, QUANT_NOTES) else ""
+        summary = (bounded_text(node, "summary", 380)
+                   if source in (PORTFOLIO_UPDATES, FERMI_EXAMPLES, MONTHSTACK, QUANT_NOTES, R_TUTORIALS) else "")
         stats = node.find(f"./{{{MEDIA}}}group/{{{MEDIA}}}community/{{{MEDIA}}}statistics") if source.identity == CHANNEL_URL else None
         views, observed = view_observation(stats.get("views") if stats is not None else None, captured_at, published)
         action = None
@@ -876,9 +900,12 @@ def retained_product_videos(source, document):
     return entries
 
 
-def collect_optional_learning(source, get):
+def collect_optional_learning(source, get, parser=parse):
     try:
-        return parse(source, get(source)), False
+        entries = list(parser(source, get(source)))
+        if not entries or len({entry.identifier for entry in entries}) != len(entries):
+            raise ValueError("Source returned a blank or duplicate entry list")
+        return entries, False
     except (OSError, TypeError, ValueError, ET.ParseError) as error:
         print(f"{source.name}: source unavailable ({error})")
 
@@ -927,8 +954,8 @@ def collect_monthstack(get):
 def collect(source, parser):
     if source == MONTHSTACK:
         return collect_monthstack(fetch)
-    if source in (FERMI_EXAMPLES, QUANT_NOTES):
-        return collect_optional_learning(source, fetch)
+    if source in (FERMI_EXAMPLES, QUANT_NOTES, R_TUTORIALS):
+        return collect_optional_learning(source, fetch, parser)
     try:
         return list(parser(source, fetch(source))), False
     except HTTPError as error:
@@ -957,13 +984,17 @@ def owned_route(source, url):
 
 
 def parse_tutorials(source, document):
-    channel = ET.fromstring(document).find("channel")
-    if channel is None or channel.findtext("link") != source.identity:
+    feed = ET.fromstring(document)
+    channel = feed.find("channel")
+    if (feed.tag != "rss" or feed.get("version") != "2.0" or channel is None
+            or channel.findtext("link") != source.identity
+            or [link.get("href") for link in channel.findall(atom("link"))
+                if link.get("rel") == "self"] != [source.url]):
         raise ValueError("R tutorial channel identity did not match")
     for node in channel.findall("item"):
         url = node.findtext("link", "")
         title = clip(node.findtext("title", ""), 240)
-        if not title or url != node.findtext("guid") or not owned_route(source, url):
+        if not title or url != node.findtext("guid") or not R_TUTORIAL_ROUTE.fullmatch(url):
             raise ValueError("Invalid R tutorial entry")
         published = parsedate_to_datetime(node.findtext("pubDate", ""))
         if published.tzinfo is None:
@@ -1114,7 +1145,7 @@ def referral_link(destination, label):
 
 
 def learning_referral(item):
-    if item.source.name == "R tutorials":
+    if r_lesson_entry(item):
         return R_WORKBOOK
     if item.source == WEB_KIT:
         return PRODUCT_REFERRALS[WEB_KIT.name]
@@ -1127,7 +1158,7 @@ def entry_referral(item, subscription):
         referral = item.walkthrough_action or PRODUCT_REFERRALS.get(item.source.name)
     if subscription in (ECHOES_UPDATES, SPANISH_BOOK_UPDATES):
         referral = item.walkthrough_action
-    if subscription in (ALL_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES, FINANCE_UPDATES) and referral is None:
+    if referral is None and subscription in (ALL_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES, R_UPDATES, FINANCE_UPDATES):
         referral = learning_referral(item)
     return referral
 
@@ -1246,7 +1277,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
         for item in (item for item in entries if item.source == source):
             day = item.published.date()
             summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
-            if subscription in (LEARNING_UPDATES, PYTHON_UPDATES, FINANCE_UPDATES):
+            if subscription in (LEARNING_UPDATES, PYTHON_UPDATES, R_UPDATES, FINANCE_UPDATES):
                 referral = entry_referral(item, subscription)
             else:
                 referral = item.walkthrough_action
@@ -1299,7 +1330,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
     else:
         feeds.append(feed_link(BASE + rss_path(subscription), subscription.label, "RSS", language=subscription.language))
     extra_feeds = LEARNING_FEED_LINKS if subscription == ALL_UPDATES else (
-        RELATED_FEED_LINKS.get(subscription, ()) if subscription in (LEARNING_UPDATES, FINANCE_UPDATES) else ()
+        RELATED_FEED_LINKS.get(subscription, ()) if subscription in (LEARNING_UPDATES, R_UPDATES, FINANCE_UPDATES) else ()
     )
     feeds.extend(feed_link(url, label, kind) for label, url, kind in extra_feeds)
     individual_product_feeds = ""
@@ -1456,7 +1487,8 @@ def main():
                 product_videos_retained |= source in PRODUCT_VIDEO_SOURCES and bool(parsed)
                 if parsed:
                     print(f"{source.name}: retained previously published entries during source unavailability")
-            if ((not parsed and source not in (*PRODUCT_VIDEO_SOURCES, FERMI_EXAMPLES, REPORT_EVIDENCE_GRAPH, MONTHSTACK, QUANT_NOTES))
+            if ((not parsed and source not in (*PRODUCT_VIDEO_SOURCES, FERMI_EXAMPLES, REPORT_EVIDENCE_GRAPH,
+                                               MONTHSTACK, QUANT_NOTES, R_TUTORIALS))
                     or len({item.identifier for item in parsed}) != len(parsed)):
                 raise ValueError("Source returned a blank or duplicate entry list")
             if source == QUANT_NOTES:
@@ -1465,7 +1497,13 @@ def main():
                 earlier = entries.get(item.identifier)
                 if earlier and earlier.url != item.url:
                     raise ValueError("Conflicting stable item identity")
-                if not earlier or item.updated > earlier.updated:
+                if item.source == R_TUTORIALS and earlier and earlier.source == PORTFOLIO_UPDATES:
+                    # Keep the dedicated feed's original date even after a newer portfolio edit.
+                    entries[item.identifier] = replace(
+                        earlier if earlier.updated > item.updated else item,
+                        source=R_TUTORIALS, published=item.published,
+                    )
+                elif not earlier or item.updated > earlier.updated:
                     entries[item.identifier] = item
         except (OSError, TypeError, ValueError, ET.ParseError) as error:
             if source in PRODUCT_VIDEO_SOURCES:
@@ -1511,12 +1549,14 @@ def main():
                 selected.sort(key=lambda item: (item.published, item.identifier), reverse=True)
         elif subscription == PYTHON_UPDATES:
             selected = [item for item in ordered if item.source == LESSONS and item.identifier in PYTHON_LESSON_IDS]
+        elif subscription == R_UPDATES:
+            selected = [item for item in ordered if r_lesson_entry(item)]
         elif subscription == FINANCE_UPDATES:
             finance_ids = FINANCE_LESSON_IDS | finance_note_ids
             selected = [item for item in ordered if item.identifier in finance_ids]
         else:
             selected = [item for item in ordered if item.source.name in subscription.sources
-                        or (subscription == LEARNING_UPDATES and item.identifier == MONTE_CARLO)
+                        or (subscription == LEARNING_UPDATES and (item.identifier == MONTE_CARLO or r_lesson_entry(item)))
                         or (subscription == ECHOES_UPDATES and item.source == PORTFOLIO_UPDATES
                             and item.url == ECHOES_YEAR_END_GUIDE)
                         or (subscription == PRODUCT_UPDATES and item.source.name == "Portfolio"
