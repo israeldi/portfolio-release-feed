@@ -498,14 +498,45 @@ def bootstrap_echoes(source, entries):
     return rows
 
 
+def retained_github_releases(source, document):
+    feed = ET.fromstring(document)
+    expected = BASE + PRODUCT_UPDATES.path
+    links = [node.get("href") for node in feed.findall(atom("link")) if node.get("rel") == "self"]
+    if (feed.tag != atom("feed") or feed.findtext(atom("id")) != expected or links != [expected]
+            or feed.findtext(f"{atom('author')}/{atom('name')}") != "Israel Diego"):
+        raise ValueError("Previous product feed identity did not match")
+    entries = []
+    for node in feed.findall(atom("entry")):
+        identifier = node.findtext(atom("id"), "")
+        if not identifier.startswith(source.identity):
+            continue
+        url = link_for(node)
+        title = bounded_text(node, "title", 240)
+        categories = [category.get("term") for category in node.findall(atom("category"))]
+        updated = timestamp(node.findtext(atom("updated"), ""))
+        published = timestamp(node.findtext(atom("published"), ""))
+        if not title or categories != [source.name] or not valid_entry(source, node, identifier, url):
+            raise ValueError("Invalid release in the previous product feed")
+        entries.append(Entry(source, identifier, url, title, updated, published, ""))
+    return entries
+
+
 def collect(source, parser):
     try:
         return list(parser(source, fetch(source))), False
     except HTTPError as error:
-        if source.identity != CHANNEL_URL or (error.code != 429 and not 500 <= error.code <= 599):
-            raise
-        saved = Source(source.name, BASE + ECHOES_UPDATES.path, BASE + ECHOES_UPDATES.path)
-        return bootstrap_echoes(source, retained_echoes(source, fetch(saved))), True
+        temporary = error.code == 429 or 500 <= error.code <= 599
+        if source.identity == CHANNEL_URL and temporary:
+            previous = BASE + ECHOES_UPDATES.path
+            saved = fetch(Source(source.name, previous, previous))
+            return bootstrap_echoes(source, retained_echoes(source, saved)), True
+        rate_limited = error.code == 403 and (
+            error.headers.get("X-RateLimit-Remaining") == "0" or error.headers.get("Retry-After")
+        )
+        if source.format == "github" and (temporary or rate_limited):
+            previous = BASE + PRODUCT_UPDATES.path
+            return retained_github_releases(source, fetch(Source(source.name, previous, previous))), True
+        raise
 
 
 def owned_route(source, url):
@@ -688,7 +719,7 @@ def feed_link(address, label, kind):
             f' <button class="feed-copy" type="button" aria-label="Copy {escape(label)} feed URL" hidden>Copy URL</button></span>')
 
 
-def html_document(entries, subscription, *, echoes_retained=False):
+def html_document(entries, subscription, *, echoes_retained=False, releases_retained=False):
     groups = []
     for source in (*SOURCES, LESSONS, PRACTICE_LESSONS):
         rows = []
@@ -707,6 +738,10 @@ def html_document(entries, subscription, *, echoes_retained=False):
     address = BASE + subscription.landing
     echoes_notice = ('<p>Showing previously published Echoes videos while the YouTube feed is temporarily unavailable.</p>'
                      if echoes_retained and subscription in (ALL_UPDATES, ECHOES_UPDATES) else "")
+    release_notice = (
+        '<p>Some GitHub release entries show the last published information while the source is temporarily unavailable.</p>'
+        if releases_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES) else ""
+    )
     title = escape(subscription.title)
     description = escape(subscription.description)
     available = SUBSCRIPTIONS if subscription == ALL_UPDATES else (subscription,)
@@ -788,6 +823,7 @@ a {{ text-underline-offset: .15em; }}
 <h1>{title}</h1>
 <p>{description}</p>
 {echoes_notice}
+{release_notice}
 <nav aria-label="Collections">
 {collection_links}
 </nav>
@@ -821,12 +857,14 @@ def main():
     parsers = {"atom": parse, "sitemap": parse_walkthroughs, "rss": parse_tutorials,
                "apple": parse_nib, "github": parse_github_releases}
     echoes_retained = False
+    releases_retained = False
     for source in SOURCES:
         try:
             parsed, retained = collect(source, parsers[source.format])
             if retained:
-                echoes_retained = True
-                print("Echoes of Eden: retained the previously published entries during YouTube unavailability")
+                echoes_retained |= source.identity == CHANNEL_URL
+                releases_retained |= source.format == "github"
+                print(f"{source.name}: retained previously published entries during source unavailability")
             if not parsed or len({item.identifier for item in parsed}) != len(parsed):
                 raise ValueError("Source returned a blank or duplicate entry list")
             for item in parsed:
@@ -864,7 +902,7 @@ def main():
             raise SystemExit(f"{subscription.title} would publish an empty feed")
         documents[output / subscription.path] = atom_document(selected, subscription)
         documents[output / subscription.landing / "index.html"] = html_document(
-            selected, subscription, echoes_retained=echoes_retained
+            selected, subscription, echoes_retained=echoes_retained, releases_retained=releases_retained
         ).encode("utf-8")
     for path, document in documents.items():
         path.parent.mkdir(parents=True, exist_ok=True)
