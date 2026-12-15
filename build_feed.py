@@ -198,7 +198,8 @@ PYTHON_PANDAS_PIVOT = LESSONS.identity + "a4fd5c1052c1b46e00d90e162453819f"
 PYTHON_REALIZED_VOLATILITY = LESSONS.identity + "1a57e70e4f755532620b3f61cd9182d5"
 PYTHON_CSV_RECORDS = PORTFOLIO + "/practice/python-count-csv-records/"
 TIME_SERIES_LABEL_GAP = PORTFOLIO + "/quantlab/label-gap/"
-PYTHON_LESSON_IDS = {PYTHON_CSV_RECORDS, PYTHON_PANDAS_PIVOT, PYTHON_REALIZED_VOLATILITY}
+PYTHON_INVOICE_REFERENCES = "https://www.kaggle.com/code/israeldiegoguerra/keep-leading-zeros-in-invoice-references"
+PYTHON_LESSON_IDS = {PYTHON_CSV_RECORDS, PYTHON_PANDAS_PIVOT, PYTHON_REALIZED_VOLATILITY, PYTHON_INVOICE_REFERENCES}
 MONTE_CARLO = PORTFOLIO + "/projects/monte-carlo-bookdown-guide/"
 WEALTH_EXERCISE = "https://github.com/israeldi/israeldi/tree/main/wealth-budget-check"
 WEALTH_REVISIONS = Source(
@@ -215,6 +216,10 @@ QUOTE_REVISIONS = Source(
 R_WORKBOOK = (PORTFOLIO + "/statistical-learning-in-r/", "Explore the companion Statistical Learning in R workbook")
 QUANT_FINANCE = (PORTFOLIO + "/quantitative-finance-masterclass/", "Try the browser example and explore the quantitative finance course")
 LEARNING_REFERRALS = {
+    PYTHON_INVOICE_REFERENCES: (
+        "https://github.com/israeldi/reconcile-csv-review-trial/tree/main/examples/reference-leading-zeros",
+        "See the fictional CSVs and reproduce the comparison in the free browser trial",
+    ),
     TIME_SERIES_LABEL_GAP: (PORTFOLIO + "/projects/pairs-trading-machine-learning/",
                             "See the time-series research project"),
     PYTHON_PANDAS_PIVOT: (
@@ -492,6 +497,13 @@ def quote_calculator_entry():
 
 def runnable_lessons():
     for url, title, date, summary in (
+        (
+            PYTHON_INVOICE_REFERENCES,
+            "Keep leading zeros in invoice references",
+            "2026-12-15T14:01:48Z",
+            "Run a small standard-library Python notebook to see why 000418 and 418 are different references. "
+            "Then check why the separate five-dollar amount difference is unchanged.",
+        ),
         (
             PYTHON_CSV_RECORDS,
             "Five physical lines, three CSV records",
