@@ -22,9 +22,16 @@ PORTFOLIO = "https://israeldi.github.io"
 MONTHSTACK_HOST = "monthstack-product-demo.idiego612.chatgpt.site"
 MONTHSTACK_UPDATES = f"https://{MONTHSTACK_HOST}/updates.xml"
 MONTHSTACK_ENTRY_PREFIX = f"tag:{MONTHSTACK_HOST},"
-SPANISH_BOOK_ROOT = PORTFOLIO + "/the-book-of-fullness/"
-SPANISH_READING_PLAN = SPANISH_BOOK_ROOT + "eclesiastes-en-siete-dias/"
+BOOK_ROOT = PORTFOLIO + "/the-book-of-fullness/"
+BOOK_NAME = "The Book of Fullness"
+BOOK_SAMPLE = "https://read.amazon.com/sample/B0HRT6BVFR"
+BOOK_EDITION = "https://www.amazon.com/dp/B0HRT6BVFR"
+BOOK_PAPERBACK = "https://www.amazon.com/dp/B0HVHM154N"
+BOOK_AUTHOR_CREDIT = "the book of fullness by israel diego"
+BOOK_OWNED_ROUTE = re.compile(re.escape(BOOK_ROOT) + r"[a-z0-9]+(?:-[a-z0-9]+)*/")
+SPANISH_READING_PLAN = BOOK_ROOT + "eclesiastes-en-siete-dias/"
 SPANISH_BOOK_SITE = "https://the-book-of-fullness-global.idiego612.chatgpt.site/"
+BOOK_GROUP_GUIDE = SPANISH_BOOK_SITE + "guides/en/"
 XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 BASE = PORTFOLIO + "/portfolio-release-feed/"
 R_TUTORIALS_FEED_URL = PORTFOLIO + "/r-tutorials/feed.xml"
@@ -139,6 +146,7 @@ DEVELOPER_VIDEOS = youtube_source("Israel Diego on YouTube", "UCF06v0iKMuxwjg2IE
 RECONCILE_VIDEOS = youtube_source("Reconcile CSV Review on YouTube", "UCJlmEgZ97DD0qKu9ze6CS0w")
 PRODUCT_VIDEO_SOURCES = (DEVELOPER_VIDEOS, RECONCILE_VIDEOS)
 ECHOES_GUIDE_SITEMAP = Source("Echoes of Eden guides", ECHOES_ROOT + "video-sitemap.xml", ECHOES_ROOT)
+BOOK_READINGS = Source("Readings from The Book of Fullness", ECHOES_GUIDE_SITEMAP.url, ECHOES_ROOT)
 PRODUCT_VIDEO_ARCHIVE = {
     DEVELOPER_VIDEOS: frozenset({
         "9cIiwEyw29U", "TltfrMKLZdE", "xkY62DZufsA", "LVkE8rdyYDA", "fNOiFI0AqOQ", "2sWUEiwyWHw",
@@ -370,6 +378,14 @@ NIB_UPDATES = Subscription(
     "Follow the latest US App Store release for Nib’s Little Kitchen on iPhone and iPad.",
     frozenset({NIB_NAME}),
 )
+BOOK_UPDATES = Subscription(
+    "fullness.xml",
+    "fullness/",
+    "The Book of Fullness",
+    "The Book of Fullness · English reader updates",
+    "Follow English reading resources, author-attributed excerpts, and recommendations for reading groups.",
+    frozenset({BOOK_READINGS.name}),
+)
 SPANISH_BOOK_UPDATES = Subscription(
     "plenitud.xml",
     "plenitud/",
@@ -381,7 +397,7 @@ SPANISH_BOOK_UPDATES = Subscription(
 )
 SUBSCRIPTIONS = (
     ALL_UPDATES, PRODUCT_UPDATES, OFFICE_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES,
-    R_UPDATES, FINANCE_UPDATES, NIB_UPDATES, SPANISH_BOOK_UPDATES,
+    R_UPDATES, FINANCE_UPDATES, NIB_UPDATES, BOOK_UPDATES, SPANISH_BOOK_UPDATES,
 )
 EXAMPLE_COMMITS = "https://github.com/israeldi/flamingo-api-examples/commits/main/"
 PRODUCT_FEED_LINKS = (
@@ -418,6 +434,7 @@ RELATED_FEED_LINKS = {
         *LEARNING_FEED_LINKS,
     ),
     R_UPDATES: (("Full-text R tutorials", R_TUTORIALS_FEED_URL, "RSS"),),
+    BOOK_UPDATES: (("Novedades en español", BASE + SPANISH_BOOK_UPDATES.path, "Atom"),),
     FINANCE_UPDATES: (
         ("Quant Lab interactive notes", QUANT_NOTE_FEED, "Atom"),
         ("Portfolio rebalancing worksheet updates", PORTFOLIO_REBALANCING_REVISIONS.url, "Atom"),
@@ -446,6 +463,12 @@ FOLLOW_LINKS = {
     FINANCE_UPDATES: (
         ("Browse Quant Lab workshops and notebooks", PORTFOLIO + "/quantlab/"),
         ("Try the free realized volatility exercise", QUANT_FINANCE[0]),
+    ),
+    BOOK_UPDATES: (
+        ("Read the free Kindle sample", BOOK_SAMPLE),
+        ("Open the free English group guide", BOOK_GROUP_GUIDE),
+        ("View the Kindle edition", BOOK_EDITION),
+        ("View the paperback edition", BOOK_PAPERBACK),
     ),
     SPANISH_BOOK_UPDATES: (
         ("Leer la muestra gratuita", SPANISH_BOOK_SITE + "samples/es/"),
@@ -503,15 +526,33 @@ def r_lesson_entry(item):
             or (item.source in (R_TUTORIALS, PORTFOLIO_UPDATES) and bool(R_TUTORIAL_ROUTE.fullmatch(item.url))))
 
 
+def english_book_entry(item):
+    return item.source == PORTFOLIO_UPDATES and (
+        item.url == BOOK_ROOT
+        or (bool(BOOK_OWNED_ROUTE.fullmatch(item.url))
+            and item.language.split("-", 1)[0].casefold() == "en"
+            and item.url != SPANISH_READING_PLAN)
+    )
+
+
 def spanish_book_entry(item):
     return item.source == PORTFOLIO_UPDATES and (
         item.url == SPANISH_READING_PLAN
         or (
-            item.url.startswith(SPANISH_BOOK_ROOT)
+            item.url.startswith(BOOK_ROOT)
             and item.language.split("-", 1)[0].casefold() == "es"
             and not {".", ".."}.intersection(unquote(urlsplit(item.url).path).split("/"))
         )
     )
+
+
+# Keep the verified public book announcement when it rolls out of the recent portfolio feed.
+BOOK_HOME_OBSERVED = datetime(2026, 12, 12, 18, 8, 17, tzinfo=timezone.utc)
+BOOK_HOME_ENTRY = Entry(
+    PORTFOLIO_UPDATES, BOOK_ROOT, BOOK_ROOT, BOOK_NAME, BOOK_HOME_OBSERVED, BOOK_HOME_OBSERVED,
+    "Find the free sample, Kindle and paperback editions, a reading guide, and the author’s account of how the book was made.",
+    language="en",
+)
 
 
 # Keep the evergreen reading-plan announcement once it leaves the primary feed's recent entries.
@@ -1095,6 +1136,65 @@ def parse_echoes_guide_links(document):
             if len(urls) == 1 for url in urls if len(by_guide[url]) == 1}
 
 
+def parse_book_readings(document):
+    sitemap = ET.fromstring(document)
+    if sitemap.tag != f"{{{SITEMAP}}}urlset":
+        raise ValueError("Invalid public reading sitemap")
+    readings = {}
+    now = datetime.now(timezone.utc)
+    for node in sitemap.findall(f"{{{SITEMAP}}}url"):
+        url = node.findtext(f"{{{SITEMAP}}}loc", "")
+        videos = node.findall(f"{{{VIDEO}}}video")
+        if len(videos) != 1 or not ECHOES_GUIDE_URL.fullmatch(url):
+            continue
+        video = videos[0]
+        title = clip(video.findtext(f"{{{VIDEO}}}title", ""), 240)
+        summary = clip(video.findtext(f"{{{VIDEO}}}description", ""), 380)
+        if BOOK_NAME.casefold() not in title.casefold() or BOOK_AUTHOR_CREDIT not in summary.casefold():
+            continue
+        if not YOUTUBE_EMBED.fullmatch(video.findtext(f"{{{VIDEO}}}player_loc", "")):
+            continue
+        published = timestamp(video.findtext(f"{{{VIDEO}}}publication_date", ""))
+        if published > now or url in readings:
+            raise ValueError("Future or duplicate reading in the public sitemap")
+        readings[url] = Entry(BOOK_READINGS, url, url, title, published, published, summary, language="en")
+    return list(readings.values())
+
+
+def collect_book_readings(get):
+    try:
+        return parse_book_readings(get(ECHOES_GUIDE_SITEMAP))
+    except HTTPError as error:
+        if error.code in (404, 410):
+            return []
+    except (OSError, ValueError, ET.ParseError):
+        pass
+
+    prior_url = BASE + BOOK_UPDATES.path
+    try:
+        prior = ET.fromstring(get(Source(BOOK_UPDATES.label, prior_url, prior_url)))
+        if (prior.tag != atom("feed") or prior.findtext(atom("id")) != prior_url
+                or prior.findtext(f"{atom('author')}/{atom('name')}") != "Israel Diego"):
+            return []
+        retained = {}
+        for node in prior.findall(atom("entry")):
+            url = link_for(node)
+            title = bounded_text(node, "title", 240)
+            summary = bounded_text(node, "summary", 380)
+            if ([tag.get("term") for tag in node.findall(atom("category"))] != [BOOK_READINGS.name]
+                    or node.findtext(atom("id")) != url or not ECHOES_GUIDE_URL.fullmatch(url)
+                    or BOOK_NAME.casefold() not in title.casefold() or BOOK_AUTHOR_CREDIT not in summary.casefold()
+                    or url in retained):
+                continue
+            published = timestamp(node.findtext(atom("published"), ""))
+            updated = timestamp(node.findtext(atom("updated"), ""))
+            if published <= updated <= datetime.now(timezone.utc):
+                retained[url] = Entry(BOOK_READINGS, url, url, title, updated, published, summary, language="en")
+        return list(retained.values())
+    except (OSError, ValueError, ET.ParseError):
+        return []
+
+
 def collect_echoes_guide_links(source, get):
     try:
         return parse_echoes_guide_links(get(ECHOES_GUIDE_SITEMAP))
@@ -1210,6 +1310,8 @@ def entry_referral(item, subscription):
         referral = item.walkthrough_action or PRODUCT_REFERRALS.get(item.source.name)
     if subscription in (ECHOES_UPDATES, SPANISH_BOOK_UPDATES):
         referral = item.walkthrough_action
+    if subscription == BOOK_UPDATES:
+        referral = (BOOK_SAMPLE, "Read the free sample of The Book of Fullness")
     if referral is None and subscription in (ALL_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES, R_UPDATES, FINANCE_UPDATES):
         referral = learning_referral(item)
     return referral
@@ -1324,12 +1426,12 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
                   product_videos_retained=False):
     spanish = subscription == SPANISH_BOOK_UPDATES
     groups = []
-    for source in (*SOURCES, LESSONS, PRACTICE_LESSONS, QUOTE_REVISIONS):
+    for source in (*SOURCES, LESSONS, PRACTICE_LESSONS, QUOTE_REVISIONS, BOOK_READINGS):
         rows = []
         for item in (item for item in entries if item.source == source):
             day = item.published.date()
             summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
-            if subscription in (OFFICE_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES, R_UPDATES, FINANCE_UPDATES):
+            if subscription in (OFFICE_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES, R_UPDATES, FINANCE_UPDATES, BOOK_UPDATES):
                 referral = entry_referral(item, subscription)
             else:
                 referral = item.walkthrough_action
@@ -1383,7 +1485,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
         feeds.append(feed_link(BASE + rss_path(subscription), subscription.label, "RSS", language=subscription.language))
     extra_feeds = LEARNING_FEED_LINKS if subscription == ALL_UPDATES else (
         RELATED_FEED_LINKS.get(subscription, ())
-        if subscription in (OFFICE_UPDATES, LEARNING_UPDATES, R_UPDATES, FINANCE_UPDATES) else ()
+        if subscription in (OFFICE_UPDATES, LEARNING_UPDATES, R_UPDATES, FINANCE_UPDATES, BOOK_UPDATES) else ()
     )
     feeds.extend(feed_link(url, label, kind) for label, url, kind in extra_feeds)
     individual_product_feeds = ""
@@ -1600,6 +1702,12 @@ def main():
             if not any(item.identifier == SPANISH_READING_PLAN for item in selected):
                 selected.append(confirm_product_action(SPANISH_READING_PLAN_ENTRY))
                 selected.sort(key=lambda item: (item.published, item.identifier), reverse=True)
+        elif subscription == BOOK_UPDATES:
+            selected = [item for item in ordered if english_book_entry(item) and item.url != BOOK_ROOT]
+            home = entries.get(BOOK_ROOT, BOOK_HOME_ENTRY)
+            selected.append(replace(home, published=min(home.published, BOOK_HOME_OBSERVED)))
+            selected.extend(collect_book_readings(fetch))
+            selected.sort(key=lambda item: (item.published, item.identifier), reverse=True)
         elif subscription == OFFICE_UPDATES:
             selected = [item for item in ordered if office_entry(item)]
         elif subscription == PYTHON_UPDATES:
