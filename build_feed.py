@@ -112,6 +112,17 @@ LEARNING_UPDATES = Subscription(
     frozenset({LESSONS.name, "R tutorials"}),
 )
 SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES)
+FOLLOW_LINKS = {
+    PRODUCT_UPDATES: (("Follow digital downloads on Gumroad", "https://diego612.gumroad.com/"),),
+    ECHOES_UPDATES: (
+        ("Echoes of Eden on YouTube", CHANNEL_URL),
+        ("Echoes of Eden on Spotify", "https://open.spotify.com/show/1YejlUOoDaJ6uZk5ePK5Zy"),
+    ),
+    LEARNING_UPDATES: ((
+        "Python and SQL newsletter on LinkedIn",
+        "https://www.linkedin.com/newsletters/python-and-sql-practice-notes-7535889081625624576/",
+    ),),
+}
 
 
 @dataclass(frozen=True)
@@ -429,6 +440,9 @@ def html_document(entries, subscription, *, echoes_retained=False):
         )
     collection_links = "\n".join(collections)
     feed_links = "\n".join(feeds)
+    routes = ((link for links in FOLLOW_LINKS.values() for link in links)
+              if subscription == ALL_UPDATES else FOLLOW_LINKS[subscription])
+    platform_links = "\n".join(f'<a href="{escape(url)}">{escape(label)}</a>' for label, url in routes)
     return f"""<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -455,6 +469,7 @@ main {{ max-width: 62rem; padding: 2rem clamp(1rem,4vw,3rem); margin: auto; }}
 h1 {{ font: 700 clamp(2rem,5vw,3.2rem)/1.15 Georgia, serif; margin: 1.4rem 0 .4rem; }}
 h2 {{ font: 700 1.45rem Georgia, serif; }}
 nav {{ display: flex; flex-wrap: wrap; gap: .5rem 1.3rem; }}
+.platform-links {{ margin-top: .8rem; }}
 section {{ border-top: 1px solid currentColor; margin: 1.8rem 0; }}
 ul {{ padding-left: 1.2rem; }}
 li {{ margin: .55rem 0; }}
@@ -481,6 +496,9 @@ a {{ text-underline-offset: .15em; }}
 </nav>
 {subscription_bundle}
 <p id="feed-status" role="status" aria-live="polite"></p>
+<nav class="platform-links" aria-label="Follow on other platforms">
+{platform_links}
+</nav>
 {''.join(groups)}
 </main>
 </html>
