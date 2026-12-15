@@ -20,6 +20,7 @@ from reconcile_offer import ANNOUNCED, SALE_PAGE, TRIAL_PAGE, offer_notice
 
 PORTFOLIO = "https://israeldi.github.io"
 BASE = PORTFOLIO + "/portfolio-release-feed/"
+R_TUTORIALS_FEED_URL = PORTFOLIO + "/r-tutorials/feed.xml"
 OFFERS_CALENDAR = "offers.ics"
 ATOM = "http://www.w3.org/2005/Atom"
 YOUTUBE = "http://www.youtube.com/xml/schemas/2015"
@@ -140,7 +141,7 @@ SOURCES = (
     github_source("CreativePack", "creativepack-optimize-action", "1441261586"),
     Source("Product walkthroughs", PORTFOLIO + "/products/video-sitemap.xml",
            PORTFOLIO + "/products/", format="sitemap"),
-    Source("R tutorials", PORTFOLIO + "/r-tutorials/feed.xml",
+    Source("R tutorials", R_TUTORIALS_FEED_URL,
            PORTFOLIO + "/r-tutorials/", format="rss"),
     Source(NIB_NAME, f"https://itunes.apple.com/lookup?id={NIB_ID}&country=us",
            "com.israeldi.nibslittlekitchen", format="apple"),
@@ -244,7 +245,10 @@ NIB_UPDATES = Subscription(
     frozenset({NIB_NAME}),
 )
 SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, NIB_UPDATES)
-QUANT_LAB_FEED = ("Quant Lab interactive notes", PORTFOLIO + "/quantlab/feed.xml")
+LEARNING_FEED_LINKS = (
+    ("Quant Lab interactive notes", PORTFOLIO + "/quantlab/feed.xml", "Atom"),
+    ("Full-text R tutorials", R_TUTORIALS_FEED_URL, "RSS"),
+)
 GUMROAD_PROFILE = "https://diego612.gumroad.com/"
 GUMROAD_SUBSCRIBE = GUMROAD_PROFILE + "subscribe"
 ITCH_CREATOR = "https://idiego612.itch.io/"
@@ -810,6 +814,12 @@ def entry_description(item, referral):
     return summary + referral_link(*referral) if referral else summary
 
 
+def add_learning_feed_links(parent):
+    for label, url, kind in LEARNING_FEED_LINKS:
+        ET.SubElement(parent, atom("link"), rel="related", href=url, title=label,
+                      type=f"application/{kind.lower()}+xml")
+
+
 def atom_document(entries, subscription):
     ET.register_namespace("", ATOM)
     ET.register_namespace("views", OBSERVATIONS)
@@ -827,8 +837,7 @@ def atom_document(entries, subscription):
         for label, url in FOLLOW_LINKS[PRODUCT_UPDATES]:
             ET.SubElement(feed, atom("link"), rel="related", href=url, title=label, type="text/html")
     if subscription == LEARNING_UPDATES:
-        label, url = QUANT_LAB_FEED
-        ET.SubElement(feed, atom("link"), rel="related", href=url, title=label, type="application/atom+xml")
+        add_learning_feed_links(feed)
     for item in entries:
         entry = ET.SubElement(feed, atom("entry"))
         ET.SubElement(entry, atom("id")).text = item.identifier
@@ -869,6 +878,8 @@ def rss_document(entries, subscription):
     latest = max(item.updated for item in entries)
     ET.SubElement(channel, "lastBuildDate").text = format_datetime(latest.astimezone(timezone.utc), usegmt=True)
     ET.SubElement(channel, atom("link"), rel="self", href=BASE + rss_path(subscription), type="application/rss+xml")
+    if subscription == LEARNING_UPDATES:
+        add_learning_feed_links(channel)
     for item in entries:
         entry = ET.SubElement(channel, "item")
         ET.SubElement(entry, "title").text = item.title
@@ -952,11 +963,9 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
     else:
         feeds.append(feed_link(BASE + rss_path(subscription), subscription.label, "RSS"))
     if subscription in (ALL_UPDATES, LEARNING_UPDATES):
-        label, url = QUANT_LAB_FEED
-        feeds.append(feed_link(url, label, "Atom"))
+        feeds.extend(feed_link(url, label, kind) for label, url, kind in LEARNING_FEED_LINKS)
     subscription_bundle = ""
     if subscription == ALL_UPDATES:
-        feeds.append(feed_link(PORTFOLIO + "/r-tutorials/feed.xml", "Full-text R tutorials", "RSS"))
         subscription_bundle = (
             f'<p><a href="{BASE}subscriptions.opml" download="israel-diego-feeds.opml">Download the three topic feeds (OPML)</a>. '
             'Import the file in your feed reader to follow products, Echoes of Eden, and free lessons.</p>'
