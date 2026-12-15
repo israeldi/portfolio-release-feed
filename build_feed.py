@@ -117,6 +117,12 @@ PRACTICE_LESSONS = Source("SQL and quantitative finance lessons", PORTFOLIO + "/
 SQL_INVOICES = LESSONS.identity + "a8441c10ac200ed29121a7fc43e75310"
 SQL_RETENTION = "https://github.com/israeldi/israeldi/blob/main/ds-ml-interview-masterpack-free-preview.md"
 MONTE_CARLO = PORTFOLIO + "/projects/monte-carlo-bookdown-guide/"
+WEALTH_EXERCISE = "https://github.com/israeldi/israeldi/tree/main/wealth-budget-check"
+WEALTH_REVISIONS = Source(
+    "Wealth budget exercise revisions",
+    "https://github.com/israeldi/israeldi/commits/main/wealth-budget-check.atom",
+    "tag:github.com,2008:/israeldi/israeldi/commits/main/wealth-budget-check",
+)
 R_WORKBOOK = (PORTFOLIO + "/statistical-learning-in-r/", "Explore the companion Statistical Learning in R workbook")
 QUANT_FINANCE = (PORTFOLIO + "/quantitative-finance-masterclass/", "Try the browser example and explore the quantitative finance course")
 LEARNING_REFERRALS = {
@@ -132,6 +138,10 @@ LEARNING_REFERRALS = {
         "Try the interview exercises and explore the full preparation pack",
     ),
     MONTE_CARLO: QUANT_FINANCE,
+    WEALTH_EXERCISE: (
+        PORTFOLIO + "/ultimate-wealth-building-blueprint/",
+        "Read the companion worked budget and explore the Wealth-Building Blueprint",
+    ),
 }
 
 
@@ -226,6 +236,41 @@ def timestamp(value):
     return result.astimezone(timezone.utc)
 
 
+def wealth_exercise_updated(published):
+    previous_url = BASE + LEARNING_UPDATES.path
+    previous = Source("Published learning feed", previous_url, previous_url)
+    latest = datetime.now(timezone.utc) + timedelta(minutes=1)
+    try:
+        feed = ET.fromstring(fetch(WEALTH_REVISIONS))
+        if feed.tag != atom("feed") or feed.findtext(atom("id")) != WEALTH_REVISIONS.identity:
+            raise ValueError("The revision feed did not match the exercise directory")
+        revisions = []
+        for node in feed.findall(atom("entry")):
+            commit = link_for(node).removeprefix("https://github.com/israeldi/israeldi/commit/")
+            if re.fullmatch(r"[0-9a-f]{40}", commit) and node.findtext(atom("id")) == (
+                "tag:github.com,2008:Grit::Commit/" + commit
+            ):
+                updated = timestamp(node.findtext(atom("updated"), ""))
+                if published <= updated <= latest:
+                    revisions.append(updated)
+        if revisions:
+            return max(revisions)
+    except (OSError, ValueError, ET.ParseError):
+        pass
+    # Preserve the last published revision date during a temporary source outage.
+    try:
+        feed = ET.fromstring(fetch(previous))
+        if feed.tag == atom("feed") and feed.findtext(atom("id")) == previous.identity:
+            for node in feed.findall(atom("entry")):
+                if node.findtext(atom("id")) == WEALTH_EXERCISE and link_for(node) == WEALTH_EXERCISE:
+                    updated = timestamp(node.findtext(atom("updated"), ""))
+                    if published <= updated <= latest:
+                        return updated
+    except (OSError, ValueError, ET.ParseError):
+        pass
+    return published
+
+
 def runnable_lessons():
     for url, title, date, summary in (
         (
@@ -249,6 +294,13 @@ def runnable_lessons():
     ):
         published = timestamp(date)
         yield Entry(LESSONS, url, url, title, published, published, summary)
+    published = timestamp("2026-12-15T08:17:25Z")
+    yield Entry(
+        LESSONS, WEALTH_EXERCISE, WEALTH_EXERCISE, "Follow an annual bill across two monthly budgets",
+        wealth_exercise_updated(published), published,
+        "Download a fictional budget and run a free Python exercise to see how January's reserve "
+        "changes unassigned money and February's payment changes cash.",
+    )
 
 
 def applied_examples():
