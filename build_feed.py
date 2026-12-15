@@ -33,7 +33,7 @@ PRODUCT_VIDEO_START = datetime(2026, 12, 15, 9, 35, tzinfo=timezone.utc)
 NIB_ID = 6829138641
 NIB_NAME = "Nib’s Little Kitchen"
 NIB_SUPPORT = PORTFOLIO + "/nibs-little-kitchen-support/"
-NIB_PHONE_PREVIEW = NIB_SUPPORT + "gameplay.html#phone-preview"
+NIB_PHONE_PREVIEW = NIB_SUPPORT + "phone-preview.html"
 NIB_PHONE_PREVIEW_LABEL = "Watch the phone-size gameplay preview"
 SITEMAP = "http://www.sitemaps.org/schemas/sitemap/0.9"
 VIDEO = "http://www.google.com/schemas/sitemap-video/1.1"
