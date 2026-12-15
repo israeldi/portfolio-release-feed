@@ -169,6 +169,8 @@ PRODUCT_EXAMPLE_URLS = frozenset({
     PORTFOLIO + "/shelfrelay-stock-preview-challenge/",
     PORTFOLIO + "/localereceipt/",
     PORTFOLIO + "/guidebranch/replay-a-corrected-answer/",
+    PORTFOLIO + "/calcreceipt/identify-the-formula-error/",
+    PORTFOLIO + "/kitgather/partial-shipment/",
 })
 PRODUCT_UPDATES = Subscription(
     "products.xml",
