@@ -1,6 +1,6 @@
 """Publish a subscriber feed from Israel Diego's existing public feeds."""
-from dataclasses import dataclass
-from datetime import datetime, timezone
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from html import escape
 import json
@@ -16,6 +16,8 @@ PORTFOLIO = "https://israeldi.github.io"
 BASE = PORTFOLIO + "/portfolio-release-feed/"
 ATOM = "http://www.w3.org/2005/Atom"
 YOUTUBE = "http://www.youtube.com/xml/schemas/2015"
+MEDIA = "http://search.yahoo.com/mrss/"
+OBSERVATIONS = "https://israeldi.github.io/portfolio-release-feed/public-observations/1"
 CHANNEL = "UCNtOMGF2JZCi3nDs-1kBV2A"
 CHANNEL_URL = "https://www.youtube.com/channel/" + CHANNEL
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
@@ -134,6 +136,8 @@ class Entry:
     updated: datetime
     published: datetime
     summary: str
+    public_views: int | None = None
+    views_observed_at: datetime | None = None
 
 
 def atom(name):
@@ -229,7 +233,16 @@ def valid_entry(source, entry, identifier, url):
             and not address.path.startswith("//") and not address.query and identifier == url)
 
 
+def view_observation(value, observed, published):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,20}", value):
+        return None, None
+    if observed is None or not published <= observed <= datetime.now(timezone.utc) + timedelta(minutes=1):
+        return None, None
+    return int(value), observed
+
+
 def parse(source, document):
+    captured_at = datetime.now(timezone.utc)
     feed = ET.fromstring(document)
     if feed.tag != atom("feed"):
         raise ValueError("Expected an Atom feed")
@@ -260,7 +273,9 @@ def parse(source, document):
         original = node.findtext(atom("published"))
         published = timestamp(original) if original else updated
         summary = bounded_text(node, "summary", 380) if source.identity == PORTFOLIO + "/updates.xml" else ""
-        entries.append(Entry(source, identifier, url, title, updated, published, summary))
+        stats = node.find(f"./{{{MEDIA}}}group/{{{MEDIA}}}community/{{{MEDIA}}}statistics") if source.identity == CHANNEL_URL else None
+        views, observed = view_observation(stats.get("views") if stats is not None else None, captured_at, published)
+        entries.append(Entry(source, identifier, url, title, updated, published, summary, views, observed))
     if not entries:
         raise ValueError("The source feed returned no entries")
     return entries
@@ -286,8 +301,31 @@ def retained_echoes(source, document):
             raise ValueError("Invalid entry in the previous Echoes feed")
         updated = timestamp(node.findtext(atom("updated"), ""))
         published = timestamp(node.findtext(atom("published"), ""))
-        entries.append(Entry(source, identifier, url, title, updated, published, ""))
+        observation = node.find(f"{{{OBSERVATIONS}}}views")
+        values = (None, None)
+        if observation is not None:
+            try:
+                values = view_observation(observation.text, timestamp(observation.get("observed-at", "")), published)
+            except ValueError:
+                pass
+        entries.append(Entry(source, identifier, url, title, updated, published, "", *values))
     return entries
+
+
+def bootstrap_echoes(source, entries):
+    path = Path(__file__).with_name("echoes-public-views-baseline.json")
+    baseline = json.loads(path.read_text())
+    if baseline["source"] != source.url:
+        raise ValueError("Public view baseline source did not match")
+    observed = timestamp(baseline["observed_at"])
+    rows = []
+    for entry in entries:
+        prior = baseline["videos"].get(entry.identifier.removeprefix("yt:video:"))
+        if entry.views_observed_at is None and prior and timestamp(prior["published_at"]) == entry.published:
+            count, at = view_observation(str(prior["views"]), observed, entry.published)
+            entry = replace(entry, public_views=count, views_observed_at=at)
+        rows.append(entry)
+    return rows
 
 
 def collect(source, parser):
@@ -297,7 +335,7 @@ def collect(source, parser):
         if source.identity != CHANNEL_URL or (error.code != 429 and not 500 <= error.code <= 599):
             raise
         saved = Source(source.name, BASE + ECHOES_UPDATES.path, BASE + ECHOES_UPDATES.path)
-        return retained_echoes(source, fetch(saved)), True
+        return bootstrap_echoes(source, retained_echoes(source, fetch(saved))), True
 
 
 def owned_route(source, url):
@@ -360,6 +398,7 @@ def parse_nib(source, document):
 
 def atom_document(entries, subscription):
     ET.register_namespace("", ATOM)
+    ET.register_namespace("views", OBSERVATIONS)
     feed = ET.Element(atom("feed"))
     ET.SubElement(feed, atom("title")).text = subscription.title
     ET.SubElement(feed, atom("subtitle")).text = subscription.description
@@ -380,6 +419,8 @@ def atom_document(entries, subscription):
         ET.SubElement(entry, atom("category"), term=item.source.name)
         if item.summary:
             ET.SubElement(entry, atom("summary"), type="text").text = item.summary
+        if subscription == ECHOES_UPDATES and item.public_views is not None and item.views_observed_at is not None:
+            ET.SubElement(entry, f"{{{OBSERVATIONS}}}views", {"observed-at": item.views_observed_at.isoformat()}).text = str(item.public_views)
     ET.indent(feed)
     return ET.tostring(feed, encoding="utf-8", xml_declaration=True)
 
