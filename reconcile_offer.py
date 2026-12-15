@@ -1,7 +1,8 @@
 """Read the public itch.io offer before announcing it in the product feed."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 import json
+from pathlib import Path
 import re
 from urllib.parse import urljoin
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -55,31 +56,54 @@ def read_sale():
     return data.decode("utf-8")
 
 
-def offer_notice(now, read=read_sale):
+def has_recent_observation(now, active):
+    try:
+        proof = json.loads(Path(__file__).with_name("reconcile-sale-observation.json").read_text())
+        checked = datetime.fromisoformat(proof["observed_at_utc"])
+        return (
+            proof["sale_url"] == SALE_PAGE and proof["product_url"] == PRODUCT_PAGE and proof["trial_url"] == TRIAL_PAGE
+            and proof["start"] == START.isoformat() and proof["end"] == END.isoformat() and proof["minimum_usd_cents"] == 720
+            and checked.tzinfo is not None and ANNOUNCED <= checked <= now and now - checked <= timedelta(hours=36)
+            and (START <= checked < END) == active and proof["state"] == ("active" if active else "scheduled")
+        )
+    except (OSError, TypeError, ValueError, KeyError):
+        return False
+
+
+def storefront_matches(raw, active):
+    page = SaleLinks()
+    page.feed(raw)
+    if len(page.widgets) != 1:
+        return None
+    widget = re.escape(next(iter(page.widgets)))
+    match = re.search(r"""init_Sale\(\s*['"]#""" + widget + r"""['"]\s*,\s*(\{[^{}]+\})\s*\)""", raw)
+    if not match:
+        return None
+    native = json.loads(match[1])
+    return (
+        native.get("id") == 236361 and native.get("can_be_bought") is active
+        and native.get("start_date") == "2026-12-17T18:00:00Z" and native.get("end_date") == "2027-01-05T18:00:00Z"
+        and page.projects == {("game:5530024:title", PRODUCT_PAGE)} and page.trial_visible
+        and len(page.prices) == 1 and bool(re.search(r"\$7\.20(?!\d)", next(iter(page.prices))))
+    )
+
+
+def offer_notice(now, read=read_sale, retained=has_recent_observation):
     if not ANNOUNCED <= now < END:
         return None
     active = now >= START
     try:
-        raw = read()
-        page = SaleLinks()
-        page.feed(raw)
-        if len(page.widgets) != 1:
-            return None
-        widget = re.escape(next(iter(page.widgets)))
-        match = re.search(r"""init_Sale\(\s*['"]#""" + widget + r"""['"]\s*,\s*(\{[^{}]+\})\s*\)""", raw)
-        if not match:
-            return None
-        native = json.loads(match[1])
-        if native.get("id") != 236361 or native.get("can_be_bought") is not active:
-            return None
-        if native.get("start_date") != "2026-12-17T18:00:00Z" or native.get("end_date") != "2027-01-05T18:00:00Z":
-            return None
-        if page.projects != {("game:5530024:title", PRODUCT_PAGE)} or not page.trial_visible:
-            return None
-        if len(page.prices) != 1 or not re.search(r"\$7\.20(?!\d)", next(iter(page.prices))):
-            return None
-    except (OSError, ValueError):
+        matches = storefront_matches(read(), active)
+    except (OSError, ValueError) as error:
+        print(f"Reconcile storefront read unavailable: {type(error).__name__}")
+        matches = None
+    if matches is False:
+        print("Reconcile storefront details differ from the approved offer")
         return None
+    if matches is None:
+        if not retained(now, active):
+            return None
+        print("Reconcile offer uses a recent, same-phase storefront observation")
     title = "Reconcile Winter Sale on itch.io" if active else "Reconcile Winter Sale starts December 17"
     text = ("Itch.io lists a US$7.20 minimum for Reconcile CSV Review during the Winter Sale, December 17, 2026 at 1 p.m. "
             "through January 5, 2027 at 1 p.m. Eastern. Try the free spreadsheet example before you decide.")
