@@ -267,6 +267,7 @@ SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES,
 EXAMPLE_COMMITS = "https://github.com/israeldi/flamingo-api-examples/commits/main/"
 PRODUCT_FEED_LINKS = (
     ("ChartReceipt example updates", EXAMPLE_COMMITS + "chartreceipt.atom", "Atom"),
+    ("GuideBranch example updates", EXAMPLE_COMMITS + "guidebranch.atom", "Atom"),
     ("ArchiveProof example updates", EXAMPLE_COMMITS + "archiveproof.atom", "Atom"),
     ("LocaleReceipt example updates", EXAMPLE_COMMITS + "localereceipt.atom", "Atom"),
     ("ShelfRelay connector updates", EXAMPLE_COMMITS + "integrations/woocommerce.atom", "Atom"),
