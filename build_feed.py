@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 from time import sleep
 from urllib.error import HTTPError
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 
@@ -37,6 +37,10 @@ PRODUCT_REFERRALS = {
         PORTFOLIO + "/flamingo-api-operations/",
         "Explore Flamingo API operations, contracts, and output checks",
     ),
+    "Flamingo File Tools MCP": (
+        PORTFOLIO + "/flamingo-file-tools/",
+        "Verify the Flamingo File Tools bundle and choose an API",
+    ),
     "Nib’s Little Kitchen": (
         PORTFOLIO + "/nibs-little-kitchen-support/press.html",
         "Open the Nib’s Little Kitchen press kit and gameplay footage",
@@ -55,7 +59,8 @@ class Source:
 
 def github_source(name, repository, repository_id):
     root = f"https://github.com/israeldi/{repository}/releases"
-    return Source(name, root + ".atom", f"tag:github.com,2008:Repository/{repository_id}/", root)
+    releases_api = f"https://api.github.com/repos/israeldi/{repository}/releases?per_page=10"
+    return Source(name, releases_api, f"tag:github.com,2008:Repository/{repository_id}/", root, format="github")
 
 
 SOURCES = (
@@ -64,6 +69,7 @@ SOURCES = (
            CHANNEL_URL),
     github_source("Reconcile", "reconcile-csv-review-trial", "1485894273"),
     github_source("Flamingo tools", "flamingo-api-examples", "1441138352"),
+    github_source("Flamingo File Tools MCP", "flamingo-file-tools-mcp", "1441389691"),
     Source("Product walkthroughs", PORTFOLIO + "/products/video-sitemap.xml",
            PORTFOLIO + "/products/", format="sitemap"),
     Source("R tutorials", PORTFOLIO + "/r-tutorials/feed.xml",
@@ -94,8 +100,8 @@ PRODUCT_UPDATES = Subscription(
     "products/",
     "Product releases and walkthroughs",
     "Product releases and walkthroughs from Israel Diego",
-    "Recent releases and worked examples for Reconcile, Flamingo tools, Nib’s Little Kitchen, and other products.",
-    frozenset({"Reconcile", "Flamingo tools", "Product walkthroughs", "Nib’s Little Kitchen"}),
+    "Recent releases and worked examples for Reconcile, Flamingo API examples, Flamingo File Tools MCP, and Nib’s Little Kitchen.",
+    frozenset(PRODUCT_REFERRALS) | {"Product walkthroughs"},
 )
 ECHOES_UPDATES = Subscription(
     "echoes.xml",
@@ -187,7 +193,11 @@ def runnable_lessons():
 def fetch(source):
     request = Request(source.url, headers={"User-Agent": "IsraelDiegoPortfolioFeed/1.0"})
     xml_types = {"application/atom+xml", "application/rss+xml", "application/xml", "text/xml"}
-    accepted = {"application/json", "text/javascript"} if source.format == "apple" else xml_types
+    json_types = {
+        "apple": {"application/json", "text/javascript"},
+        "github": {"application/json", "application/vnd.github+json"},
+    }
+    accepted = json_types.get(source.format, xml_types)
     for attempt in range(2):
         try:
             with urlopen(request, timeout=12) as response:
@@ -247,9 +257,7 @@ def parse(source, document):
     if feed.tag != atom("feed"):
         raise ValueError("Expected an Atom feed")
     identity = feed.findtext(atom("id"))
-    if source.release_root:
-        valid_identity = identity == "tag:github.com,2008:" + source.release_root
-    elif source.identity == CHANNEL_URL:
+    if source.identity == CHANNEL_URL:
         valid_identity = feed.findtext(f"{atom('author')}/{atom('uri')}") == CHANNEL_URL
     else:
         valid_identity = identity == source.identity
@@ -279,6 +287,27 @@ def parse(source, document):
     if not entries:
         raise ValueError("The source feed returned no entries")
     return entries
+
+
+def parse_github_releases(source, document):
+    releases = json.loads(document)
+    if not isinstance(releases, list):
+        raise ValueError("Expected a public GitHub release list")
+    prefix = source.release_root + "/tag/"
+    for release in releases:
+        if not isinstance(release, dict):
+            raise ValueError("Invalid GitHub release record")
+        if release.get("draft") is not False:
+            continue
+        url = release.get("html_url", "")
+        encoded_tag = url.removeprefix(prefix)
+        identifier = source.identity + encoded_tag
+        tag = release.get("tag_name")
+        if not tag or unquote(encoded_tag) != tag or not valid_entry(source, None, identifier, url):
+            raise ValueError("GitHub release did not match its repository and tag")
+        original = timestamp(release.get("published_at") or "")
+        updated = timestamp(release["updated_at"]) if release.get("updated_at") else original
+        yield Entry(source, identifier, url, clip(release.get("name") or tag, 240), updated, original, "")
 
 
 def retained_echoes(source, document):
@@ -396,6 +425,10 @@ def parse_nib(source, document):
     return [Entry(source, store + "#version-" + version, store, title, published, published, "Available on the App Store.")]
 
 
+def referral_link(destination, label):
+    return f'<p><a href="{escape(destination)}">{escape(label)}</a>.</p>'
+
+
 def atom_document(entries, subscription):
     ET.register_namespace("", ATOM)
     ET.register_namespace("views", OBSERVATIONS)
@@ -419,6 +452,12 @@ def atom_document(entries, subscription):
         ET.SubElement(entry, atom("category"), term=item.source.name)
         if item.summary:
             ET.SubElement(entry, atom("summary"), type="text").text = item.summary
+        referral = PRODUCT_REFERRALS.get(item.source.name)
+        if subscription in (ALL_UPDATES, PRODUCT_UPDATES) and referral:
+            destination, label = referral
+            ET.SubElement(entry, atom("link"), rel="related", href=destination, title=label, type="text/html")
+            summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
+            ET.SubElement(entry, atom("content"), type="html").text = summary + referral_link(destination, label)
         if subscription == ECHOES_UPDATES and item.public_views is not None and item.views_observed_at is not None:
             ET.SubElement(entry, f"{{{OBSERVATIONS}}}views", {"observed-at": item.views_observed_at.isoformat()}).text = str(item.public_views)
     ET.indent(feed)
@@ -453,8 +492,7 @@ def html_document(entries, subscription, *, echoes_retained=False):
         if rows:
             referral = ""
             if subscription == PRODUCT_UPDATES and source.name in PRODUCT_REFERRALS:
-                destination, label = PRODUCT_REFERRALS[source.name]
-                referral = f'<p><a href="{escape(destination)}">{escape(label)}</a>.</p>'
+                referral = referral_link(*PRODUCT_REFERRALS[source.name])
             groups.append(f"<section><h2>{escape(source.name)}</h2>{referral}<ul>{''.join(rows)}</ul></section>")
     address = BASE + subscription.landing
     echoes_notice = ('<p>Showing previously published Echoes videos while the YouTube feed is temporarily unavailable.</p>'
@@ -558,7 +596,8 @@ def sitemap_document():
 
 def main():
     entries = {item.identifier: item for item in runnable_lessons()}
-    parsers = {"atom": parse, "sitemap": parse_walkthroughs, "rss": parse_tutorials, "apple": parse_nib}
+    parsers = {"atom": parse, "sitemap": parse_walkthroughs, "rss": parse_tutorials,
+               "apple": parse_nib, "github": parse_github_releases}
     echoes_retained = False
     for source in SOURCES:
         try:
