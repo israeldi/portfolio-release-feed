@@ -6,6 +6,12 @@ Browse [product releases and walkthroughs](https://israeldi.github.io/portfolio-
 
 Follow the [Python practice notes](https://israeldi.github.io/portfolio-release-feed/python/) in [Atom](https://israeldi.github.io/portfolio-release-feed/python.xml) or [RSS](https://israeldi.github.io/portfolio-release-feed/python-rss.xml). The collection includes English-language Python lessons with free runnable examples. Add each new Python lesson’s exact identifier to the curated set in the publisher after checking its original page. Each entry links to its companion free example, data, or workbook preview on the page and in both feed formats.
 
+Follow [Spreadsheet and Office file checks](https://israeldi.github.io/portfolio-release-feed/office/) in
+[Atom](https://israeldi.github.io/portfolio-release-feed/office.xml) or
+[RSS](https://israeldi.github.io/portfolio-release-feed/office-rss.xml).
+It collects worked examples for Excel, PowerPoint, and Access. New Reconcile releases and tutorial videos
+appear automatically, with verified links to their companion examples.
+
 The Products collection links directly to individual GitHub subscriptions for ChartReceipt, GuideBranch, ArchiveProof, LocaleReceipt, ShelfRelay, and PatternCopy. Free Learning includes the file-specific Python workbook preview feed. The HTML pages expose the relevant feeds, and Atom and RSS carry them as related links alongside each collection's existing follow options.
 
 The Products and combined collections also check next-step links on the seven worked product examples. A free demo, starter pack, guide, or public listing appears beside the exercise when the original page still links to that exact destination. The publisher verifies these links on each refresh and keeps the exercise available if its companion link cannot be confirmed.

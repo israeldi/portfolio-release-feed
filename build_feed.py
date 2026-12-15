@@ -295,6 +295,16 @@ PRODUCT_EXAMPLE_ACTIONS = {
     ),
     PORTFOLIO + "/kitgather/partial-shipment/": "https://www.agensi.io/skills/kitgather-kit-assembly-packing-handoff",
 }
+OFFICE_WALKTHROUGHS = frozenset(
+    PORTFOLIO + "/products/" + route + "/" for route in (
+        "access-file-extractor-demo", "calcreceipt-demo", "chartreceipt-demo",
+        "reconcile-invoice-payment-walkthrough",
+    )
+)
+OFFICE_EXAMPLES = frozenset({
+    PORTFOLIO + "/calcreceipt/identify-the-formula-error/",
+    PORTFOLIO + "/chartreceipt-two-slides-one-workbook/",
+})
 PRODUCT_UPDATES = Subscription(
     "products.xml",
     "products/",
@@ -303,6 +313,14 @@ PRODUCT_UPDATES = Subscription(
     "Product releases, worked examples, and videos from the developer and Reconcile channels.",
     frozenset(PRODUCT_REFERRALS) | {"Product walkthroughs", QUOTE_REVISIONS.name}
     | {source.name for source in PRODUCT_VIDEO_SOURCES},
+)
+OFFICE_UPDATES = Subscription(
+    "office.xml",
+    "office/",
+    "Spreadsheet and Office file checks",
+    "Spreadsheet and Office file checks from Israel Diego",
+    "Try worked checks for Excel formulas, PowerPoint chart data, Access exports, and invoice reconciliation.",
+    frozenset({RECONCILE.name, RECONCILE_VIDEOS.name}),
 )
 ECHOES_UPDATES = Subscription(
     "echoes.xml",
@@ -362,7 +380,7 @@ SPANISH_BOOK_UPDATES = Subscription(
     language="es",
 )
 SUBSCRIPTIONS = (
-    ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES,
+    ALL_UPDATES, PRODUCT_UPDATES, OFFICE_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES,
     R_UPDATES, FINANCE_UPDATES, NIB_UPDATES, SPANISH_BOOK_UPDATES,
 )
 EXAMPLE_COMMITS = "https://github.com/israeldi/flamingo-api-examples/commits/main/"
@@ -384,8 +402,15 @@ LEARNING_FEED_LINKS = (
     ("Python workbook preview updates",
      "https://github.com/israeldi/israeldi/commits/main/python-data-science-workbook-preview.ipynb.atom", "Atom"),
 )
+OFFICE_FEED_LINKS = (
+    ("ChartReceipt example revisions", EXAMPLE_COMMITS + "chartreceipt.atom", "Atom"),
+    ("CalcReceipt example revisions", EXAMPLE_COMMITS + "calcreceipt.atom", "Atom"),
+    ("Access export example revisions", EXAMPLE_COMMITS + "access-export-formats.atom", "Atom"),
+    ("Reconcile release notes", RECONCILE.release_root + ".atom", "Atom"),
+)
 RELATED_FEED_LINKS = {
-    PRODUCT_UPDATES: PRODUCT_FEED_LINKS,
+    PRODUCT_UPDATES: (("Spreadsheet and Office file checks", BASE + OFFICE_UPDATES.path, "Atom"), *PRODUCT_FEED_LINKS),
+    OFFICE_UPDATES: OFFICE_FEED_LINKS,
     LEARNING_UPDATES: (
         ("Python practice notes", BASE + PYTHON_UPDATES.path, "Atom"),
         ("Statistical learning in R", BASE + R_UPDATES.path, "Atom"),
@@ -406,6 +431,13 @@ GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN = (
     "&utm_campaign=portfolio_subscription_catalog"
 )
 FOLLOW_LINKS = {
+    OFFICE_UPDATES: (
+        ("Compare Excel data inside PowerPoint charts", PORTFOLIO + "/powerpoint-excel-chart-checks/"),
+        ("Try the free Reconcile invoice example", PRODUCT_REFERRALS["Reconcile"][0]),
+        ("Download sample Access export files",
+         "https://github.com/israeldi/flamingo-api-examples/tree/main/access-export-formats"),
+        ("Watch the Excel and PowerPoint verification playlist", "https://www.youtube.com/playlist?list=PLHpNZnemhrbQ"),
+    ),
     R_UPDATES: (
         ("Browse the R tutorials and download the practice kit", R_TUTORIALS.identity),
         ("Preview the Statistical Learning in R workbook", R_WORKBOOK[0]),
@@ -457,6 +489,12 @@ class Entry:
     walkthrough_action: tuple[str, str] | None = None
     embedded_video_id: str | None = None
     language: str = ""
+
+
+def office_entry(item):
+    return (item.source.name in OFFICE_UPDATES.sources
+            or (item.source.name == "Product walkthroughs" and item.url in OFFICE_WALKTHROUGHS)
+            or (item.source == PORTFOLIO_UPDATES and item.url in OFFICE_EXAMPLES))
 
 
 def r_lesson_entry(item):
@@ -1165,7 +1203,7 @@ def learning_referral(item):
 
 def entry_referral(item, subscription):
     referral = None
-    if subscription in (ALL_UPDATES, PRODUCT_UPDATES, NIB_UPDATES):
+    if subscription in (ALL_UPDATES, PRODUCT_UPDATES, OFFICE_UPDATES, NIB_UPDATES):
         referral = item.walkthrough_action or PRODUCT_REFERRALS.get(item.source.name)
     if subscription in (ECHOES_UPDATES, SPANISH_BOOK_UPDATES):
         referral = item.walkthrough_action
@@ -1288,7 +1326,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
         for item in (item for item in entries if item.source == source):
             day = item.published.date()
             summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
-            if subscription in (LEARNING_UPDATES, PYTHON_UPDATES, R_UPDATES, FINANCE_UPDATES):
+            if subscription in (OFFICE_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES, R_UPDATES, FINANCE_UPDATES):
                 referral = entry_referral(item, subscription)
             else:
                 referral = item.walkthrough_action
@@ -1307,11 +1345,11 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
                      if echoes_retained and subscription in (ALL_UPDATES, ECHOES_UPDATES) else "")
     release_notice = (
         '<p role="status">Some product releases and worked examples use previously published information while their sources recover.</p>'
-        if releases_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES, LEARNING_UPDATES) else ""
+        if releases_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES, OFFICE_UPDATES, LEARNING_UPDATES) else ""
     )
     video_notice = (
         '<p role="status">Some product videos show the last published information while a YouTube feed is temporarily unavailable.</p>'
-        if product_videos_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES) else ""
+        if product_videos_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES, OFFICE_UPDATES) else ""
     )
     title = escape(subscription.title)
     description = escape(subscription.description)
@@ -1341,7 +1379,8 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
     else:
         feeds.append(feed_link(BASE + rss_path(subscription), subscription.label, "RSS", language=subscription.language))
     extra_feeds = LEARNING_FEED_LINKS if subscription == ALL_UPDATES else (
-        RELATED_FEED_LINKS.get(subscription, ()) if subscription in (LEARNING_UPDATES, R_UPDATES, FINANCE_UPDATES) else ()
+        RELATED_FEED_LINKS.get(subscription, ())
+        if subscription in (OFFICE_UPDATES, LEARNING_UPDATES, R_UPDATES, FINANCE_UPDATES) else ()
     )
     feeds.extend(feed_link(url, label, kind) for label, url, kind in extra_feeds)
     individual_product_feeds = ""
@@ -1558,6 +1597,8 @@ def main():
             if not any(item.identifier == SPANISH_READING_PLAN for item in selected):
                 selected.append(confirm_product_action(SPANISH_READING_PLAN_ENTRY))
                 selected.sort(key=lambda item: (item.published, item.identifier), reverse=True)
+        elif subscription == OFFICE_UPDATES:
+            selected = [item for item in ordered if office_entry(item)]
         elif subscription == PYTHON_UPDATES:
             selected = [item for item in ordered if item.source == LESSONS and item.identifier in PYTHON_LESSON_IDS]
         elif subscription == R_UPDATES:
