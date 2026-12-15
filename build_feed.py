@@ -57,6 +57,9 @@ SOURCES = (
            "com.israeldi.nibslittlekitchen", format="apple"),
 )
 
+LESSONS = Source("Runnable Python and R lessons", "https://gist.github.com/israeldi",
+                 "https://gist.github.com/israeldi/")
+
 
 @dataclass(frozen=True)
 class Subscription:
@@ -87,7 +90,15 @@ ECHOES_UPDATES = Subscription(
     "Recent Echoes of Eden videos.",
     frozenset({"Echoes of Eden"}),
 )
-SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES)
+LEARNING_UPDATES = Subscription(
+    "learning.xml",
+    "learning/",
+    "Free learning",
+    "Free Python and R lessons from Israel Diego",
+    "Runnable Python and R examples and full tutorials with free access.",
+    frozenset({LESSONS.name, "R tutorials"}),
+)
+SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES)
 
 
 @dataclass(frozen=True)
@@ -118,6 +129,25 @@ def timestamp(value):
     if result.tzinfo is None:
         raise ValueError("Feed dates must specify a time zone")
     return result.astimezone(timezone.utc)
+
+
+def runnable_lessons():
+    for url, title, date, summary in (
+        (
+            LESSONS.identity + "a4fd5c1052c1b46e00d90e162453819f",
+            "Fix duplicate pivot keys after pandas concat",
+            "2026-12-15T03:49:40Z",
+            "Diagnose duplicate keys, then decide whether to aggregate rows or preserve each observation.",
+        ),
+        (
+            LESSONS.identity + "c53def5c3f58ae2c5fcf4e24a0d490a1",
+            "Compare a random forest and linear regression on unseen rigs in R",
+            "2026-12-15T03:57:08Z",
+            "Compare both models with group-based validation and evaluate the selected model on held-out rigs.",
+        ),
+    ):
+        published = timestamp(date)
+        yield Entry(LESSONS, url, url, title, published, published, summary)
 
 
 def fetch(source):
@@ -292,7 +322,7 @@ def atom_document(entries, subscription):
 
 def html_document(entries, subscription):
     groups = []
-    for source in SOURCES:
+    for source in (*SOURCES, LESSONS):
         rows = []
         for item in (item for item in entries if item.source == source):
             day = item.published.date()
@@ -362,7 +392,7 @@ a {{ text-underline-offset: .15em; }}
 </nav>
 <h1>{title}</h1>
 <p>{description}</p>
-<nav aria-label="Release collections">
+<nav aria-label="Collections">
 {collection_links}
 </nav>
 <nav aria-label="Subscribe in a feed reader">
@@ -385,7 +415,7 @@ def sitemap_document():
 
 
 def main():
-    entries = {}
+    entries = {item.identifier: item for item in runnable_lessons()}
     parsers = {"atom": parse, "sitemap": parse_walkthroughs, "rss": parse_tutorials, "apple": parse_nib}
     for source in SOURCES:
         try:
