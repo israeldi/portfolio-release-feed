@@ -204,9 +204,14 @@ NIB_UPDATES = Subscription(
 )
 SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, NIB_UPDATES)
 QUANT_LAB_FEED = ("Quant Lab interactive notes", PORTFOLIO + "/quantlab/feed.xml")
+GUMROAD_PROFILE = "https://diego612.gumroad.com/"
+GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN = (
+    "https://diego612.gumroad.com?utm_source=portfolio_release_feed&utm_medium=organic"
+    "&utm_campaign=portfolio_subscription_catalog"
+)
 FOLLOW_LINKS = {
     PRODUCT_UPDATES: (
-        ("Follow digital downloads on Gumroad", "https://diego612.gumroad.com/"),
+        ("Follow digital downloads on Gumroad", GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN),
         ("Watch ONIX and WooCommerce demos on YouTube", "https://www.youtube.com/playlist?list=PLJHFK7xibq40"),
         ("Watch Excel and PowerPoint verification demos", "https://www.youtube.com/playlist?list=PLHpNZnemhrbQ"),
     ),
@@ -782,8 +787,10 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
         )
     collection_links = "\n".join(collections)
     feed_links = "\n".join(feeds)
-    routes = ((link for links in FOLLOW_LINKS.values() for link in links)
-              if subscription == ALL_UPDATES else FOLLOW_LINKS[subscription])
+    routes = ((
+        (label, GUMROAD_PROFILE if url == GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN else url)
+        for links in FOLLOW_LINKS.values() for label, url in links
+    ) if subscription == ALL_UPDATES else FOLLOW_LINKS[subscription])
     platform_links = "\n".join(f'<a href="{escape(url)}">{escape(label)}</a>' for label, url in routes)
     return f"""<!doctype html>
 <html lang="en">
