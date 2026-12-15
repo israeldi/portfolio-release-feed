@@ -26,7 +26,20 @@ MAX_RESPONSE = 2 * 1024 * 1024
 TITLE = "Updates from Israel Diego"
 DESCRIPTION = "New resources, product releases and Echoes of Eden videos."
 SHARE_IMAGE = PORTFOLIO + "/assets/images/profile_pic.png"
-RECONCILE_TRIAL = PORTFOLIO + "/reconcile-csv-review-trial/"
+PRODUCT_REFERRALS = {
+    "Reconcile": (
+        PORTFOLIO + "/reconcile-csv-review-trial/",
+        "Try Reconcile with fictional invoice and payment records",
+    ),
+    "Flamingo tools": (
+        PORTFOLIO + "/flamingo-api-operations/",
+        "Explore Flamingo API operations, contracts, and output checks",
+    ),
+    "Nib’s Little Kitchen": (
+        PORTFOLIO + "/nibs-little-kitchen-support/press.html",
+        "Open the Nib’s Little Kitchen press kit and gameplay footage",
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -336,11 +349,11 @@ def html_document(entries, subscription):
             rows.append(f'<li><time datetime="{day}">{day:%b %d, %Y}</time> '
                         f'<a href="{escape(item.url)}">{escape(item.title)}</a>{summary}</li>')
         if rows:
-            trial = ""
-            if subscription == PRODUCT_UPDATES and source.name == "Reconcile":
-                trial = (f'<p><a href="{RECONCILE_TRIAL}">'
-                         'Try Reconcile with fictional invoice and payment records</a>.</p>')
-            groups.append(f"<section><h2>{escape(source.name)}</h2>{trial}<ul>{''.join(rows)}</ul></section>")
+            referral = ""
+            if subscription == PRODUCT_UPDATES and source.name in PRODUCT_REFERRALS:
+                destination, label = PRODUCT_REFERRALS[source.name]
+                referral = f'<p><a href="{escape(destination)}">{escape(label)}</a>.</p>'
+            groups.append(f"<section><h2>{escape(source.name)}</h2>{referral}<ul>{''.join(rows)}</ul></section>")
     address = BASE + subscription.landing
     title = escape(subscription.title)
     description = escape(subscription.description)
