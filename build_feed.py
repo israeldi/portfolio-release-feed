@@ -126,7 +126,7 @@ RECONCILE_BROWSER = "https://reconcile-spreadsheet-review.idiego612.chatgpt.site
 RECONCILE_VIDEO_ACTION = (RECONCILE_BROWSER + "/try/", "Try Reconcile in your browser")
 PRODUCT_VIDEO_ACTIONS = {
     "9cIiwEyw29U": (PORTFOLIO + "/practice/sql-day-7-retention/", "Run the free SQL cohort exercise"),
-    "TltfrMKLZdE": (NIB_SUPPORT + "gameplay.html", "Watch more gameplay and find parent information"),
+    "TltfrMKLZdE": (NIB_SUPPORT + "gameplay.html#phone-preview", "Watch more gameplay and find parent information"),
     "fNOiFI0AqOQ": (PORTFOLIO + "/practice/python-data-science-exercises/", "Try the free Python practice exercises"),
     "akLxC-i4TdI": (RECONCILE_BROWSER + "/walkthrough/", "Work through the fictional spreadsheet example"),
 }
