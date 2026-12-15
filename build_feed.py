@@ -233,6 +233,10 @@ LEARNING_REFERRALS = {
     ),
     TIME_SERIES_LABEL_GAP: (PORTFOLIO + "/projects/pairs-trading-machine-learning/",
                             "See the time-series research project"),
+    PYTHON_CSV_RECORDS: (
+        PORTFOLIO + "/practice/python-data-science-exercises/",
+        "Try the next free Python exercise and see the companion workbook",
+    ),
     PYTHON_PANDAS_PIVOT: (
         PORTFOLIO + "/practice/python-data-science-exercises/",
         "Practice more Python exercises and see the companion workbook",
@@ -1123,7 +1127,7 @@ def entry_referral(item, subscription):
         referral = item.walkthrough_action or PRODUCT_REFERRALS.get(item.source.name)
     if subscription in (ECHOES_UPDATES, SPANISH_BOOK_UPDATES):
         referral = item.walkthrough_action
-    if subscription in (ALL_UPDATES, LEARNING_UPDATES, FINANCE_UPDATES) and referral is None:
+    if subscription in (ALL_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES, FINANCE_UPDATES) and referral is None:
         referral = learning_referral(item)
     return referral
 
@@ -1242,7 +1246,10 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
         for item in (item for item in entries if item.source == source):
             day = item.published.date()
             summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
-            referral = learning_referral(item) if subscription in (LEARNING_UPDATES, FINANCE_UPDATES) else item.walkthrough_action
+            if subscription in (LEARNING_UPDATES, PYTHON_UPDATES, FINANCE_UPDATES):
+                referral = entry_referral(item, subscription)
+            else:
+                referral = item.walkthrough_action
             next_step = referral_link(*referral) if referral else ""
             displayed_date = f"{day.day:02d}/{day.month:02d}/{day.year}" if spanish else f"{day:%b %d, %Y}"
             rows.append(f'<li><time datetime="{day}">{displayed_date}</time> '
