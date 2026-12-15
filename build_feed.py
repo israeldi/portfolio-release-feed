@@ -134,7 +134,12 @@ PRODUCT_VIDEO_ACTIONS = {
     "akLxC-i4TdI": (RECONCILE_BROWSER + "/walkthrough/", "Work through the fictional spreadsheet example"),
 }
 
+FERMI_FEED_URL = PORTFOLIO + "/quantlab/fermi/feed.xml"
+FERMI_EXAMPLES = Source("Fermi worked examples", FERMI_FEED_URL, FERMI_FEED_URL)
+
+
 SOURCES = (
+    FERMI_EXAMPLES,
     Source("Portfolio", PORTFOLIO + "/updates.xml", PORTFOLIO + "/updates.xml"),
     youtube_source("Echoes of Eden", CHANNEL),
     RECONCILE,
@@ -238,7 +243,7 @@ LEARNING_UPDATES = Subscription(
     "Free learning",
     "Free Python, R, and SQL lessons from Israel Diego",
     "Runnable Python, R, SQL, and quantitative finance lessons with free access.",
-    frozenset({LESSONS.name, PRACTICE_LESSONS.name, "R tutorials"}),
+    frozenset({LESSONS.name, PRACTICE_LESSONS.name, "R tutorials", FERMI_EXAMPLES.name}),
 )
 NIB_UPDATES = Subscription(
     "nib.xml",
@@ -251,6 +256,7 @@ NIB_UPDATES = Subscription(
 SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, NIB_UPDATES)
 LEARNING_FEED_LINKS = (
     ("Quant Lab interactive notes", PORTFOLIO + "/quantlab/feed.xml", "Atom"),
+    ("Fermi worked examples", FERMI_FEED_URL, "Atom"),
     ("Full-text R tutorials", R_TUTORIALS_FEED_URL, "RSS"),
 )
 GUMROAD_PROFILE = "https://diego612.gumroad.com/"
@@ -468,6 +474,9 @@ def valid_entry(source, entry, identifier, url):
         video = entry.findtext(f"{{{YOUTUBE}}}videoId", "")
         return (entry.findtext(f"{{{YOUTUBE}}}channelId") == source.channel_id
                 and identifier == f"yt:video:{video}" and valid_youtube_url(video, url))
+    if source == FERMI_EXAMPLES and (not address.path.startswith("/quantlab/")
+            or {".", ".."}.intersection(unquote(address.path).split("/"))):
+        return False
     return (address.netloc == "israeldi.github.io" and address.path.startswith("/")
             and not address.path.startswith("//") and not address.query and identifier == url)
 
@@ -529,7 +538,7 @@ def parse(source, document):
         updated = timestamp(node.findtext(atom("updated"), ""))
         original = node.findtext(atom("published"))
         published = timestamp(original) if original else updated
-        summary = bounded_text(node, "summary", 380) if source.identity == PORTFOLIO + "/updates.xml" else ""
+        summary = bounded_text(node, "summary", 380) if source.identity in (PORTFOLIO + "/updates.xml", FERMI_FEED_URL) else ""
         stats = node.find(f"./{{{MEDIA}}}group/{{{MEDIA}}}community/{{{MEDIA}}}statistics") if source.identity == CHANNEL_URL else None
         views, observed = view_observation(stats.get("views") if stats is not None else None, captured_at, published)
         action = None
@@ -664,7 +673,34 @@ def retained_product_videos(source, document):
     return entries
 
 
+def collect_fermi_examples(source, get):
+    try:
+        return parse(source, get(source)), False
+    except (OSError, TypeError, ValueError, ET.ParseError) as error:
+        print(f"{source.name}: source unavailable ({error})")
+
+    prior_url = BASE + LEARNING_UPDATES.path
+    try:
+        prior = ET.fromstring(get(Source(LEARNING_UPDATES.label, prior_url, prior_url)))
+        if (prior.tag != atom("feed") or prior.findtext(atom("id")) != prior_url
+                or prior.findtext(f"{atom('author')}/{atom('name')}") != "Israel Diego"):
+            raise ValueError("Previous learning feed identity did not match")
+        retained = [node for node in prior.findall(atom("entry"))
+                    if [tag.get("term") for tag in node.findall(atom("category"))] == [source.name]]
+        if not retained:
+            return [], True
+        feed = ET.Element(atom("feed"))
+        ET.SubElement(feed, atom("id")).text = source.identity
+        feed.extend(retained)
+        return parse(source, ET.tostring(feed)), True
+    except (OSError, TypeError, ValueError, ET.ParseError) as error:
+        print(f"{source.name}: no verified prior entries available ({error})")
+        return [], True
+
+
 def collect(source, parser):
+    if source == FERMI_EXAMPLES:
+        return collect_fermi_examples(source, fetch)
     try:
         return list(parser(source, fetch(source))), False
     except HTTPError as error:
@@ -1092,7 +1128,7 @@ def main():
                 product_videos_retained |= source in PRODUCT_VIDEO_SOURCES and bool(parsed)
                 if parsed:
                     print(f"{source.name}: retained previously published entries during source unavailability")
-            if ((not parsed and source not in PRODUCT_VIDEO_SOURCES)
+            if ((not parsed and source not in PRODUCT_VIDEO_SOURCES and source != FERMI_EXAMPLES)
                     or len({item.identifier for item in parsed}) != len(parsed)):
                 raise ValueError("Source returned a blank or duplicate entry list")
             for item in parsed:
