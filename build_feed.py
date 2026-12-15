@@ -41,6 +41,10 @@ PRODUCT_REFERRALS = {
         PORTFOLIO + "/flamingo-file-tools/",
         "Verify the Flamingo File Tools bundle and choose an API",
     ),
+    "CreativePack": (
+        PORTFOLIO + "/products/creativepack-zip-preflight/",
+        "Watch the free CreativePack ZIP-budget preflight",
+    ),
     "Nib’s Little Kitchen": (
         PORTFOLIO + "/nibs-little-kitchen-support/press.html",
         "Open the Nib’s Little Kitchen press kit and gameplay footage",
@@ -70,6 +74,7 @@ SOURCES = (
     github_source("Reconcile", "reconcile-csv-review-trial", "1485894273"),
     github_source("Flamingo tools", "flamingo-api-examples", "1441138352"),
     github_source("Flamingo File Tools MCP", "flamingo-file-tools-mcp", "1441389691"),
+    github_source("CreativePack", "creativepack-optimize-action", "1441261586"),
     Source("Product walkthroughs", PORTFOLIO + "/products/video-sitemap.xml",
            PORTFOLIO + "/products/", format="sitemap"),
     Source("R tutorials", PORTFOLIO + "/r-tutorials/feed.xml",
@@ -100,7 +105,7 @@ PRODUCT_UPDATES = Subscription(
     "products/",
     "Product releases and walkthroughs",
     "Product releases and walkthroughs from Israel Diego",
-    "Recent releases and worked examples for Reconcile, Flamingo API examples, Flamingo File Tools MCP, and Nib’s Little Kitchen.",
+    "Recent releases and worked examples from Reconcile, Flamingo, CreativePack, and Nib’s Little Kitchen.",
     frozenset(PRODUCT_REFERRALS) | {"Product walkthroughs"},
 )
 ECHOES_UPDATES = Subscription(
