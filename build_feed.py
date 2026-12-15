@@ -171,7 +171,10 @@ LEARNING_UPDATES = Subscription(
 )
 SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES)
 FOLLOW_LINKS = {
-    PRODUCT_UPDATES: (("Follow digital downloads on Gumroad", "https://diego612.gumroad.com/"),),
+    PRODUCT_UPDATES: (
+        ("Follow digital downloads on Gumroad", "https://diego612.gumroad.com/"),
+        ("Watch ONIX and WooCommerce demos on YouTube", "https://www.youtube.com/playlist?list=PLJHFK7xibq40"),
+    ),
     ECHOES_UPDATES: (
         ("Echoes of Eden on YouTube", CHANNEL_URL),
         ("Echoes of Eden on Spotify", "https://open.spotify.com/show/1YejlUOoDaJ6uZk5ePK5Zy"),
@@ -566,6 +569,9 @@ def atom_document(entries, subscription):
     ET.SubElement(author, atom("name")).text = "Israel Diego"
     ET.SubElement(feed, atom("link"), rel="self", href=address, type="application/atom+xml")
     ET.SubElement(feed, atom("link"), rel="alternate", href=BASE + subscription.landing, type="text/html")
+    if subscription == PRODUCT_UPDATES:
+        for label, url in FOLLOW_LINKS[PRODUCT_UPDATES]:
+            ET.SubElement(feed, atom("link"), rel="related", href=url, title=label, type="text/html")
     for item in entries:
         entry = ET.SubElement(feed, atom("entry"))
         ET.SubElement(entry, atom("id")).text = item.identifier
