@@ -32,6 +32,10 @@ BOOK_OWNED_ROUTE = re.compile(re.escape(BOOK_ROOT) + r"[a-z0-9]+(?:-[a-z0-9]+)*/
 SPANISH_READING_PLAN = BOOK_ROOT + "eclesiastes-en-siete-dias/"
 SPANISH_BOOK_SITE = "https://the-book-of-fullness-global.idiego612.chatgpt.site/"
 BOOK_GROUP_GUIDE = SPANISH_BOOK_SITE + "guides/en/"
+BOOK_READING_GUIDES = (
+    (BOOK_GROUP_GUIDE, "Open the free 30-minute Ecclesiastes reading-group guide"),
+    (SPANISH_READING_PLAN, "Sigue el plan gratuito Siete días con Eclesiastés"),
+)
 XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 BASE = PORTFOLIO + "/portfolio-release-feed/"
 R_TUTORIALS_FEED_URL = PORTFOLIO + "/r-tutorials/feed.xml"
@@ -1328,9 +1332,17 @@ def entry_referral(item, subscription):
     return referral
 
 
-def entry_description(item, referral):
+def entry_referrals(item, subscription, *, include_default=True):
+    referral = entry_referral(item, subscription) if include_default else item.walkthrough_action
+    referrals = (referral,) if referral else ()
+    if subscription == ALL_UPDATES and item.identifier == BOOK_ROOT:
+        return (*referrals, *BOOK_READING_GUIDES)
+    return referrals
+
+
+def entry_description(item, referrals):
     summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
-    return summary + referral_link(*referral) if referral else summary
+    return summary + "".join(referral_link(*referral) for referral in referrals)
 
 
 def add_collection_related_links(parent, subscription):
@@ -1372,11 +1384,11 @@ def atom_document(entries, subscription):
             category.set("scheme", item.source.identity)
         if item.summary:
             ET.SubElement(entry, atom("summary"), type="text").text = item.summary
-        referral = entry_referral(item, subscription)
-        if referral:
-            destination, label = referral
+        referrals = entry_referrals(item, subscription)
+        for destination, label in referrals:
             ET.SubElement(entry, atom("link"), rel="related", href=destination, title=label, type="text/html")
-            ET.SubElement(entry, atom("content"), type="html").text = entry_description(item, referral)
+        if referrals:
+            ET.SubElement(entry, atom("content"), type="html").text = entry_description(item, referrals)
         if subscription == ECHOES_UPDATES and item.public_views is not None and item.views_observed_at is not None:
             ET.SubElement(entry, f"{{{OBSERVATIONS}}}views", {"observed-at": item.views_observed_at.isoformat()}).text = str(item.public_views)
     ET.indent(feed)
@@ -1408,7 +1420,7 @@ def rss_document(entries, subscription):
         ET.SubElement(entry, "guid", isPermaLink="false").text = item.identifier
         ET.SubElement(entry, "pubDate").text = format_datetime(item.published.astimezone(timezone.utc), usegmt=True)
         ET.SubElement(entry, "category").text = item.source.name
-        description = entry_description(item, entry_referral(item, subscription))
+        description = entry_description(item, entry_referrals(item, subscription))
         if description:
             ET.SubElement(entry, "description").text = description
     ET.indent(feed)
@@ -1442,11 +1454,11 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
         for item in (item for item in entries if item.source == source):
             day = item.published.date()
             summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
-            if subscription in (OFFICE_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES, R_UPDATES, FINANCE_UPDATES, BOOK_UPDATES):
-                referral = entry_referral(item, subscription)
-            else:
-                referral = item.walkthrough_action
-            next_step = referral_link(*referral) if referral else ""
+            include_default = subscription in (
+                OFFICE_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES, R_UPDATES, FINANCE_UPDATES, BOOK_UPDATES,
+            )
+            referrals = entry_referrals(item, subscription, include_default=include_default)
+            next_step = "".join(referral_link(*referral) for referral in referrals)
             displayed_date = f"{day.day:02d}/{day.month:02d}/{day.year}" if spanish else f"{day:%b %d, %Y}"
             rows.append(f'<li><time datetime="{day}">{displayed_date}</time> '
                         f'<a href="{escape(item.url)}">{escape(item.title)}</a>{summary}{next_step}</li>')
