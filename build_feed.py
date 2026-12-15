@@ -205,7 +205,11 @@ PYTHON_REALIZED_VOLATILITY = LESSONS.identity + "1a57e70e4f755532620b3f61cd9182d
 PYTHON_CSV_RECORDS = PORTFOLIO + "/practice/python-count-csv-records/"
 TIME_SERIES_LABEL_GAP = PORTFOLIO + "/quantlab/label-gap/"
 PYTHON_INVOICE_REFERENCES = "https://www.kaggle.com/code/israeldiegoguerra/keep-leading-zeros-in-invoice-references"
-PYTHON_LESSON_IDS = {PYTHON_CSV_RECORDS, PYTHON_PANDAS_PIVOT, PYTHON_REALIZED_VOLATILITY, PYTHON_INVOICE_REFERENCES}
+MONTE_CARLO_INTERVALS = PORTFOLIO + "/bookdown/lessons/monte-carlo-two-intervals/"
+PYTHON_LESSON_IDS = {
+    PYTHON_CSV_RECORDS, PYTHON_PANDAS_PIVOT, PYTHON_REALIZED_VOLATILITY,
+    PYTHON_INVOICE_REFERENCES, MONTE_CARLO_INTERVALS,
+}
 MONTE_CARLO = PORTFOLIO + "/projects/monte-carlo-bookdown-guide/"
 PORTFOLIO_REBALANCING = PORTFOLIO + "/bookdown/lessons/portfolio-rebalancing/"
 PORTFOLIO_REBALANCING_REVISIONS = Source(
@@ -556,6 +560,13 @@ def quote_calculator_entry():
 
 def runnable_lessons():
     for url, title, date, summary in (
+        (
+            MONTE_CARLO_INTERVALS,
+            "Does more Monte Carlo simulation make the range narrower?",
+            "2026-12-15T14:39:09Z",
+            "Change the number of fictional stock returns and compare the middle 95% of outcomes "
+            "with the confidence interval for the average. Try the browser exercise or run the Python script.",
+        ),
         (
             PYTHON_INVOICE_REFERENCES,
             "Keep leading zeros in invoice references",
