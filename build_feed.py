@@ -339,6 +339,22 @@ def atom_document(entries, subscription):
     return ET.tostring(feed, encoding="utf-8", xml_declaration=True)
 
 
+def subscription_list():
+    outline = ET.Element("opml", version="2.0")
+    ET.SubElement(ET.SubElement(outline, "head"), "title").text = "Feeds from Israel Diego"
+    body = ET.SubElement(outline, "body")
+    for feed in (PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES):
+        ET.SubElement(body, "outline", text=feed.label, title=feed.title, type="rss",
+                      xmlUrl=BASE + feed.path, htmlUrl=BASE + feed.landing)
+    ET.indent(outline)
+    return ET.tostring(outline, encoding="utf-8", xml_declaration=True)
+
+
+def feed_link(address, label, kind):
+    return (f'<span class="feed-link"><a href="{escape(address)}">{escape(label)} ({kind})</a>'
+            f' <button class="feed-copy" type="button" aria-label="Copy {escape(label)} feed URL" hidden>Copy URL</button></span>')
+
+
 def html_document(entries, subscription):
     groups = []
     for source in (*SOURCES, LESSONS):
@@ -367,9 +383,14 @@ def html_document(entries, subscription):
     for feed in SUBSCRIPTIONS:
         current = ' aria-current="page"' if feed == subscription else ""
         collections.append(f'<a href="{BASE}{feed.landing}"{current}>{escape(feed.label)}</a>')
-    feeds = [f'<a href="{BASE}{feed.path}">{escape(feed.label)} (Atom)</a>' for feed in available]
+    feeds = [feed_link(BASE + feed.path, feed.label, "Atom") for feed in available]
+    subscription_bundle = ""
     if subscription == ALL_UPDATES:
-        feeds.append(f'<a href="{PORTFOLIO}/r-tutorials/feed.xml">Full-text R tutorials (RSS)</a>')
+        feeds.append(feed_link(PORTFOLIO + "/r-tutorials/feed.xml", "Full-text R tutorials", "RSS"))
+        subscription_bundle = (
+            f'<p><a href="{BASE}subscriptions.opml" download="israel-diego-feeds.opml">Download the three topic feeds (OPML)</a>. '
+            'Import the file in your feed reader to follow products, Echoes of Eden, and free lessons.</p>'
+        )
     collection_links = "\n".join(collections)
     feed_links = "\n".join(feeds)
     return f"""<!doctype html>
@@ -390,6 +411,7 @@ def html_document(entries, subscription):
 <meta name="twitter:title" content="{title}">
 <meta name="twitter:description" content="{description}">
 <meta name="twitter:image" content="{SHARE_IMAGE}">
+<script src="{BASE}copy-feed.js" defer></script>
 <style>
 :root {{ color-scheme: light dark; font: 100%/1.55 system-ui, sans-serif; }}
 body {{ margin: 0; }}
@@ -403,6 +425,9 @@ li {{ margin: .55rem 0; }}
 li p {{ margin: .15rem 0 .75rem; }}
 time {{ font-variant-numeric: tabular-nums; font-size: .85rem; margin-right: .6rem; }}
 a {{ text-underline-offset: .15em; }}
+.feed-link {{ display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: .3rem .55rem; }}
+.feed-copy {{ font: inherit; font-size: .85rem; padding: .15rem .45rem; }}
+#feed-status:empty {{ display: none; }}
 </style>
 <main>
 <nav aria-label="Source sites">
@@ -417,6 +442,8 @@ a {{ text-underline-offset: .15em; }}
 <nav aria-label="Subscribe in a feed reader">
 {feed_links}
 </nav>
+{subscription_bundle}
+<p id="feed-status" role="status" aria-live="polite"></p>
 {''.join(groups)}
 </main>
 </html>
@@ -452,7 +479,11 @@ def main():
     ordered = sorted(entries.values(), key=lambda item: (item.published, item.identifier), reverse=True)
     output = Path("_site")
     output.mkdir(exist_ok=True)
-    documents = {output / "sitemap.xml": sitemap_document()}
+    documents = {
+        output / "sitemap.xml": sitemap_document(),
+        output / "subscriptions.opml": subscription_list(),
+        output / "copy-feed.js": Path(__file__).with_name("copy-feed.js").read_bytes(),
+    }
     for subscription in SUBSCRIPTIONS:
         selected = [item for item in ordered if item.source.name in subscription.sources]
         if not selected:
