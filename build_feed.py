@@ -27,6 +27,7 @@ OBSERVATIONS = "https://israeldi.github.io/portfolio-release-feed/public-observa
 CHANNEL = "UCNtOMGF2JZCi3nDs-1kBV2A"
 CHANNEL_URL = "https://www.youtube.com/channel/" + CHANNEL
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
+PRODUCT_VIDEO_START = datetime(2026, 12, 15, 9, 35, tzinfo=timezone.utc)
 NIB_ID = 6829138641
 NIB_NAME = "Nib’s Little Kitchen"
 NIB_SUPPORT = PORTFOLIO + "/nibs-little-kitchen-support/"
@@ -89,6 +90,12 @@ class Source:
     identity: str
     release_root: str = ""
     format: str = "atom"
+    channel_id: str = ""
+
+
+def youtube_source(name, channel_id):
+    return Source(name, "https://www.youtube.com/feeds/videos.xml?channel_id=" + channel_id,
+                  "https://www.youtube.com/channel/" + channel_id, channel_id=channel_id)
 
 
 def github_source(name, repository, repository_id):
@@ -98,11 +105,34 @@ def github_source(name, repository, repository_id):
 
 
 RECONCILE = github_source("Reconcile", "reconcile-csv-review-trial", "1485894273")
+DEVELOPER_VIDEOS = youtube_source("Israel Diego on YouTube", "UCF06v0iKMuxwjg2IE6SiNqQ")
+RECONCILE_VIDEOS = youtube_source("Reconcile CSV Review on YouTube", "UCJlmEgZ97DD0qKu9ze6CS0w")
+PRODUCT_VIDEO_SOURCES = (DEVELOPER_VIDEOS, RECONCILE_VIDEOS)
+PRODUCT_VIDEO_ARCHIVE = {
+    DEVELOPER_VIDEOS: frozenset({
+        "9cIiwEyw29U", "TltfrMKLZdE", "xkY62DZufsA", "LVkE8rdyYDA", "fNOiFI0AqOQ", "2sWUEiwyWHw",
+        "QdhIFlu61LE", "8BYAbATHOCc", "zP4Nyem1Ywg", "FAHl9yr5u_o", "d_EdOoZVCAw",
+    }),
+    RECONCILE_VIDEOS: frozenset({"k-XBRAhdHaY", "ydk6TxwZqQc", "akLxC-i4TdI", "uKzbPlkYGkc", "Mc5rJf0ISZ0", "7ST-l9sNVgA"}),
+}
+# The three first-party pages also link their companion YouTube clip alongside a self-hosted player.
+SELF_HOSTED_VIDEO_COMPANIONS = {
+    PORTFOLIO + "/products/archiveproof-demo/": "8BYAbATHOCc",
+    PORTFOLIO + "/products/chartreceipt-demo/": "LVkE8rdyYDA",
+    PORTFOLIO + "/products/guidebranch-demo/": "xkY62DZufsA",
+}
+RECONCILE_BROWSER = "https://reconcile-spreadsheet-review.idiego612.chatgpt.site"
+RECONCILE_VIDEO_ACTION = (RECONCILE_BROWSER + "/try/", "Try Reconcile in your browser")
+PRODUCT_VIDEO_ACTIONS = {
+    "9cIiwEyw29U": (PORTFOLIO + "/practice/sql-day-7-retention/", "Run the free SQL cohort exercise"),
+    "TltfrMKLZdE": (NIB_SUPPORT + "gameplay.html", "Watch more gameplay and find parent information"),
+    "fNOiFI0AqOQ": (PORTFOLIO + "/practice/python-data-science-exercises/", "Try the free Python practice exercises"),
+    "akLxC-i4TdI": (RECONCILE_BROWSER + "/walkthrough/", "Work through the fictional spreadsheet example"),
+}
 
 SOURCES = (
     Source("Portfolio", PORTFOLIO + "/updates.xml", PORTFOLIO + "/updates.xml"),
-    Source("Echoes of Eden", "https://www.youtube.com/feeds/videos.xml?channel_id=" + CHANNEL,
-           CHANNEL_URL),
+    youtube_source("Echoes of Eden", CHANNEL),
     RECONCILE,
     github_source("Flamingo tools", "flamingo-api-examples", "1441138352"),
     github_source("Flamingo File Tools MCP", "flamingo-file-tools-mcp", "1441389691"),
@@ -113,6 +143,7 @@ SOURCES = (
            PORTFOLIO + "/r-tutorials/", format="rss"),
     Source(NIB_NAME, f"https://itunes.apple.com/lookup?id={NIB_ID}&country=us",
            "com.israeldi.nibslittlekitchen", format="apple"),
+    *PRODUCT_VIDEO_SOURCES,
 )
 
 LESSONS = Source("Runnable Python and R lessons", "https://gist.github.com/israeldi",
@@ -177,8 +208,8 @@ PRODUCT_UPDATES = Subscription(
     "products/",
     "Product releases and walkthroughs",
     "Product releases and walkthroughs from Israel Diego",
-    "Recent releases and worked examples from Reconcile, Flamingo, CreativePack, and Nib’s Little Kitchen.",
-    frozenset(PRODUCT_REFERRALS) | {"Product walkthroughs"},
+    "Product releases, worked examples, and videos from the developer and Reconcile channels.",
+    frozenset(PRODUCT_REFERRALS) | {"Product walkthroughs"} | {source.name for source in PRODUCT_VIDEO_SOURCES},
 )
 ECHOES_UPDATES = Subscription(
     "echoes.xml",
@@ -242,6 +273,7 @@ class Entry:
     public_views: int | None = None
     views_observed_at: datetime | None = None
     walkthrough_action: tuple[str, str] | None = None
+    embedded_video_id: str | None = None
 
 
 def atom(name):
@@ -387,15 +419,30 @@ def valid_entry(source, entry, identifier, url):
             return False
         tag = url.removeprefix(source.release_root + "/tag/")
         return bool(tag) and identifier == source.identity + tag
-    if source.identity == CHANNEL_URL:
+    if source.channel_id:
         video = entry.findtext(f"{{{YOUTUBE}}}videoId", "")
-        return (bool(VIDEO_ID.fullmatch(video))
-                and entry.findtext(f"{{{YOUTUBE}}}channelId") == CHANNEL
-                and identifier == f"yt:video:{video}"
-                and url in (f"https://www.youtube.com/watch?v={video}",
-                            f"https://www.youtube.com/shorts/{video}"))
+        return (entry.findtext(f"{{{YOUTUBE}}}channelId") == source.channel_id
+                and identifier == f"yt:video:{video}" and valid_youtube_url(video, url))
     return (address.netloc == "israeldi.github.io" and address.path.startswith("/")
             and not address.path.startswith("//") and not address.query and identifier == url)
+
+
+def valid_youtube_url(video, url):
+    return bool(VIDEO_ID.fullmatch(video)) and url in (
+        f"https://www.youtube.com/watch?v={video}", f"https://www.youtube.com/shorts/{video}",
+    )
+
+
+def product_video_allowed(source, video, published):
+    return published >= PRODUCT_VIDEO_START or video in PRODUCT_VIDEO_ARCHIVE[source]
+
+
+def product_video_action(source, video):
+    if video in PRODUCT_VIDEO_ACTIONS:
+        return PRODUCT_VIDEO_ACTIONS[video]
+    if source == RECONCILE_VIDEOS:
+        return RECONCILE_VIDEO_ACTION
+    return None
 
 
 def view_observation(value, observed, published):
@@ -412,8 +459,10 @@ def parse(source, document):
     if feed.tag != atom("feed"):
         raise ValueError("Expected an Atom feed")
     identity = feed.findtext(atom("id"))
-    if source.identity == CHANNEL_URL:
-        valid_identity = feed.findtext(f"{atom('author')}/{atom('uri')}") == CHANNEL_URL
+    if source.channel_id:
+        valid_identity = feed.findtext(f"{atom('author')}/{atom('uri')}") == source.identity
+        if source in PRODUCT_VIDEO_SOURCES:
+            valid_identity &= identity == "yt:channel:" + source.channel_id.removeprefix("UC")
     else:
         valid_identity = identity == source.identity
     if not valid_identity:
@@ -438,8 +487,17 @@ def parse(source, document):
         summary = bounded_text(node, "summary", 380) if source.identity == PORTFOLIO + "/updates.xml" else ""
         stats = node.find(f"./{{{MEDIA}}}group/{{{MEDIA}}}community/{{{MEDIA}}}statistics") if source.identity == CHANNEL_URL else None
         views, observed = view_observation(stats.get("views") if stats is not None else None, captured_at, published)
-        entries.append(Entry(source, identifier, url, title, updated, published, summary, views, observed))
-    if not entries:
+        action = None
+        if source in PRODUCT_VIDEO_SOURCES:
+            video = identifier.removeprefix("yt:video:")
+            if not product_video_allowed(source, video, published):
+                continue
+            if not original or not published <= updated or published > captured_at:
+                raise ValueError("Invalid product video publication dates")
+            action = product_video_action(source, video)
+        entries.append(Entry(source, identifier, url, title, updated, published, summary, views, observed,
+                             walkthrough_action=action))
+    if not entries and source not in PRODUCT_VIDEO_SOURCES:
         raise ValueError("The source feed returned no entries")
     return entries
 
@@ -512,15 +570,19 @@ def bootstrap_echoes(source, entries):
     return rows
 
 
-def retained_github_releases(source, document):
+def previous_product_entries(document):
     feed = ET.fromstring(document)
     expected = BASE + PRODUCT_UPDATES.path
     links = [node.get("href") for node in feed.findall(atom("link")) if node.get("rel") == "self"]
     if (feed.tag != atom("feed") or feed.findtext(atom("id")) != expected or links != [expected]
             or feed.findtext(f"{atom('author')}/{atom('name')}") != "Israel Diego"):
         raise ValueError("Previous product feed identity did not match")
+    return feed.findall(atom("entry"))
+
+
+def retained_github_releases(source, document):
     entries = []
-    for node in feed.findall(atom("entry")):
+    for node in previous_product_entries(document):
         identifier = node.findtext(atom("id"), "")
         if not identifier.startswith(source.identity):
             continue
@@ -532,6 +594,28 @@ def retained_github_releases(source, document):
         if not title or categories != [source.name] or not valid_entry(source, node, identifier, url):
             raise ValueError("Invalid release in the previous product feed")
         entries.append(Entry(source, identifier, url, title, updated, published, ""))
+    return entries
+
+
+def retained_product_videos(source, document):
+    entries = []
+    now = datetime.now(timezone.utc)
+    for node in previous_product_entries(document):
+        categories = node.findall(atom("category"))
+        if len(categories) != 1 or categories[0].get("term") != source.name:
+            continue
+        identifier = node.findtext(atom("id"), "")
+        video = identifier.removeprefix("yt:video:")
+        url = link_for(node)
+        title = bounded_text(node, "title", 240)
+        published = timestamp(node.findtext(atom("published"), ""))
+        updated = timestamp(node.findtext(atom("updated"), ""))
+        if (categories[0].get("scheme") != source.identity or identifier != f"yt:video:{video}"
+                or not valid_youtube_url(video, url) or not title or not published <= updated or published > now
+                or not product_video_allowed(source, video, published)):
+            raise ValueError("Invalid video in the previous product feed")
+        entries.append(Entry(source, identifier, url, title, updated, published, "",
+                             walkthrough_action=product_video_action(source, video)))
     return entries
 
 
@@ -550,6 +634,9 @@ def collect(source, parser):
         if source.format == "github" and (temporary or rate_limited):
             previous = BASE + PRODUCT_UPDATES.path
             return retained_github_releases(source, fetch(Source(source.name, previous, previous))), True
+        if source in PRODUCT_VIDEO_SOURCES and temporary:
+            previous = BASE + PRODUCT_UPDATES.path
+            return retained_product_videos(source, fetch(Source(source.name, previous, previous))), True
         raise
 
 
@@ -591,7 +678,10 @@ def parse_walkthroughs(source, document):
             raise ValueError("Product video needs a public title")
         summary = clip(video.findtext(f"{{{VIDEO}}}description", ""), 380)
         published = timestamp(video.findtext(f"{{{VIDEO}}}publication_date", ""))
-        yield Entry(source, url, url, title, published, published, summary)
+        player = video.findtext(f"{{{VIDEO}}}player_loc", "")
+        match = re.fullmatch(r"https://www\.youtube(?:-nocookie)?\.com/embed/([A-Za-z0-9_-]{11})(?:\?[^#]*)?", player)
+        represented = match.group(1) if match else SELF_HOSTED_VIDEO_COMPANIONS.get(url)
+        yield Entry(source, url, url, title, published, published, summary, embedded_video_id=represented)
 
 
 class WalkthroughAction(HTMLParser):
@@ -698,7 +788,9 @@ def atom_document(entries, subscription):
         ET.SubElement(entry, atom("published")).text = item.published.isoformat()
         ET.SubElement(entry, atom("updated")).text = item.updated.isoformat()
         ET.SubElement(entry, atom("link"), rel="alternate", href=item.url, type="text/html")
-        ET.SubElement(entry, atom("category"), term=item.source.name)
+        category = ET.SubElement(entry, atom("category"), term=item.source.name)
+        if item.source in PRODUCT_VIDEO_SOURCES:
+            category.set("scheme", item.source.identity)
         if item.summary:
             ET.SubElement(entry, atom("summary"), type="text").text = item.summary
         referral = None
@@ -733,7 +825,8 @@ def feed_link(address, label, kind):
             f' <button class="feed-copy" type="button" aria-label="Copy {escape(label)} feed URL" hidden>Copy URL</button></span>')
 
 
-def html_document(entries, subscription, *, echoes_retained=False, releases_retained=False):
+def html_document(entries, subscription, *, echoes_retained=False, releases_retained=False,
+                  product_videos_retained=False):
     groups = []
     for source in (*SOURCES, LESSONS, PRACTICE_LESSONS):
         rows = []
@@ -755,6 +848,10 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
     release_notice = (
         '<p>Some GitHub release entries show the last published information while the source is temporarily unavailable.</p>'
         if releases_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES) else ""
+    )
+    video_notice = (
+        '<p>Some product videos show the last published information while a YouTube feed is temporarily unavailable.</p>'
+        if product_videos_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES) else ""
     )
     title = escape(subscription.title)
     description = escape(subscription.description)
@@ -840,6 +937,7 @@ a {{ text-underline-offset: .15em; }}
 <p>{description}</p>
 {echoes_notice}
 {release_notice}
+{video_notice}
 <nav aria-label="Collections">
 {collection_links}
 </nav>
@@ -874,14 +972,18 @@ def main():
                "apple": parse_nib, "github": parse_github_releases}
     echoes_retained = False
     releases_retained = False
+    product_videos_retained = False
     for source in SOURCES:
         try:
             parsed, retained = collect(source, parsers[source.format])
             if retained:
                 echoes_retained |= source.identity == CHANNEL_URL
                 releases_retained |= source.format == "github"
-                print(f"{source.name}: retained previously published entries during source unavailability")
-            if not parsed or len({item.identifier for item in parsed}) != len(parsed):
+                product_videos_retained |= source in PRODUCT_VIDEO_SOURCES and bool(parsed)
+                if parsed:
+                    print(f"{source.name}: retained previously published entries during source unavailability")
+            if ((not parsed and source not in PRODUCT_VIDEO_SOURCES)
+                    or len({item.identifier for item in parsed}) != len(parsed)):
                 raise ValueError("Source returned a blank or duplicate entry list")
             for item in parsed:
                 earlier = entries.get(item.identifier)
@@ -890,8 +992,17 @@ def main():
                 if not earlier or item.updated > earlier.updated:
                     entries[item.identifier] = item
         except (OSError, TypeError, ValueError, ET.ParseError) as error:
+            if source in PRODUCT_VIDEO_SOURCES:
+                print(f"{source.name}: source unavailable ({error}); other sources will still publish")
+                continue
             raise SystemExit(f"{source.name}: {error}") from error
     walkthroughs = [item for item in entries.values() if item.source.name == "Product walkthroughs"]
+    for item in walkthroughs:
+        if item.embedded_video_id:
+            identifier = f"yt:video:{item.embedded_video_id}"
+            duplicate = entries.get(identifier)
+            if duplicate and duplicate.source in PRODUCT_VIDEO_SOURCES:
+                entries.pop(identifier)
     with ThreadPoolExecutor(max_workers=5) as pool:
         confirmed = list(pool.map(confirm_walkthrough_action, walkthroughs))
     for item in confirmed:
@@ -920,7 +1031,8 @@ def main():
             raise SystemExit(f"{subscription.title} would publish an empty feed")
         documents[output / subscription.path] = atom_document(selected, subscription)
         documents[output / subscription.landing / "index.html"] = html_document(
-            selected, subscription, echoes_retained=echoes_retained, releases_retained=releases_retained
+            selected, subscription, echoes_retained=echoes_retained, releases_retained=releases_retained,
+            product_videos_retained=product_videos_retained
         ).encode("utf-8")
     for path, document in documents.items():
         path.parent.mkdir(parents=True, exist_ok=True)
