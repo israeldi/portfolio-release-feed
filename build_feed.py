@@ -499,7 +499,7 @@ def office_entry(item):
 
 
 def r_lesson_entry(item):
-    return ((item.source == LESSONS and item.identifier == R_HELD_OUT_RIGS)
+    return ((item.source == LESSONS and item.identifier in {R_HELD_OUT_RIGS, MONTE_CARLO_INTERVALS})
             or (item.source in (R_TUTORIALS, PORTFOLIO_UPDATES) and bool(R_TUTORIAL_ROUTE.fullmatch(item.url))))
 
 
@@ -598,14 +598,14 @@ def quote_calculator_entry():
 
 
 def runnable_lessons():
+    yield Entry(
+        LESSONS, MONTE_CARLO_INTERVALS, MONTE_CARLO_INTERVALS,
+        "Does more Monte Carlo simulation make the range narrower?",
+        timestamp("2026-12-15T14:58:38Z"), timestamp("2026-12-15T14:39:09Z"),
+        "Change the number of fictional stock returns and compare the middle 95% of outcomes "
+        "with the confidence interval for the average. Try the browser exercise or run it in Python or base R.",
+    )
     for url, title, date, summary in (
-        (
-            MONTE_CARLO_INTERVALS,
-            "Does more Monte Carlo simulation make the range narrower?",
-            "2026-12-15T14:39:09Z",
-            "Change the number of fictional stock returns and compare the middle 95% of outcomes "
-            "with the confidence interval for the average. Try the browser exercise or run the Python script.",
-        ),
         (
             PYTHON_INVOICE_REFERENCES,
             "Keep leading zeros in invoice references",
@@ -1195,6 +1195,8 @@ def referral_link(destination, label):
 
 
 def learning_referral(item):
+    if item.identifier == MONTE_CARLO_INTERVALS:
+        return MONTE_CARLO_INTERVALS + "#run-the-example", "Run the example in Python or base R"
     if r_lesson_entry(item):
         return R_WORKBOOK
     if item.source == WEB_KIT:
