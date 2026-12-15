@@ -2,7 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
-from email.utils import parsedate_to_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 from html import escape
 from html.parser import HTMLParser
 import json
@@ -796,6 +796,20 @@ def learning_referral(item):
     return LEARNING_REFERRALS.get(item.identifier)
 
 
+def entry_referral(item, subscription):
+    referral = None
+    if subscription in (ALL_UPDATES, PRODUCT_UPDATES, NIB_UPDATES):
+        referral = item.walkthrough_action or PRODUCT_REFERRALS.get(item.source.name)
+    if subscription in (ALL_UPDATES, LEARNING_UPDATES) and referral is None:
+        referral = learning_referral(item)
+    return referral
+
+
+def entry_description(item, referral):
+    summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
+    return summary + referral_link(*referral) if referral else summary
+
+
 def atom_document(entries, subscription):
     ET.register_namespace("", ATOM)
     ET.register_namespace("views", OBSERVATIONS)
@@ -827,18 +841,44 @@ def atom_document(entries, subscription):
             category.set("scheme", item.source.identity)
         if item.summary:
             ET.SubElement(entry, atom("summary"), type="text").text = item.summary
-        referral = None
-        if subscription in (ALL_UPDATES, PRODUCT_UPDATES, NIB_UPDATES):
-            referral = item.walkthrough_action or PRODUCT_REFERRALS.get(item.source.name)
-        if subscription in (ALL_UPDATES, LEARNING_UPDATES) and referral is None:
-            referral = learning_referral(item)
+        referral = entry_referral(item, subscription)
         if referral:
             destination, label = referral
             ET.SubElement(entry, atom("link"), rel="related", href=destination, title=label, type="text/html")
-            summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
-            ET.SubElement(entry, atom("content"), type="html").text = summary + referral_link(destination, label)
+            ET.SubElement(entry, atom("content"), type="html").text = entry_description(item, referral)
         if subscription == ECHOES_UPDATES and item.public_views is not None and item.views_observed_at is not None:
             ET.SubElement(entry, f"{{{OBSERVATIONS}}}views", {"observed-at": item.views_observed_at.isoformat()}).text = str(item.public_views)
+    ET.indent(feed)
+    return ET.tostring(feed, encoding="utf-8", xml_declaration=True)
+
+
+def rss_path(subscription):
+    if subscription == ALL_UPDATES:
+        return "rss.xml"
+    return subscription.path.removesuffix(".xml") + "-rss.xml"
+
+
+def rss_document(entries, subscription):
+    ET.register_namespace("atom", ATOM)
+    feed = ET.Element("rss", version="2.0")
+    channel = ET.SubElement(feed, "channel")
+    ET.SubElement(channel, "title").text = subscription.title
+    ET.SubElement(channel, "link").text = BASE + subscription.landing
+    ET.SubElement(channel, "description").text = subscription.description
+    ET.SubElement(channel, "language").text = "en"
+    latest = max(item.updated for item in entries)
+    ET.SubElement(channel, "lastBuildDate").text = format_datetime(latest.astimezone(timezone.utc), usegmt=True)
+    ET.SubElement(channel, atom("link"), rel="self", href=BASE + rss_path(subscription), type="application/rss+xml")
+    for item in entries:
+        entry = ET.SubElement(channel, "item")
+        ET.SubElement(entry, "title").text = item.title
+        ET.SubElement(entry, "link").text = item.url
+        ET.SubElement(entry, "guid", isPermaLink="false").text = item.identifier
+        ET.SubElement(entry, "pubDate").text = format_datetime(item.published.astimezone(timezone.utc), usegmt=True)
+        ET.SubElement(entry, "category").text = item.source.name
+        description = entry_description(item, entry_referral(item, subscription))
+        if description:
+            ET.SubElement(entry, "description").text = description
     ET.indent(feed)
     return ET.tostring(feed, encoding="utf-8", xml_declaration=True)
 
@@ -856,7 +896,7 @@ def subscription_list():
 
 def feed_link(address, label, kind):
     return (f'<span class="feed-link"><a href="{escape(address)}">{escape(label)} ({kind})</a>'
-            f' <button class="feed-copy" type="button" aria-label="Copy {escape(label)} feed URL" hidden>Copy URL</button></span>')
+            f' <button class="feed-copy" type="button" aria-label="Copy {escape(label)} {kind} feed URL" hidden>Copy URL</button></span>')
 
 
 def html_document(entries, subscription, *, echoes_retained=False, releases_retained=False,
@@ -895,11 +935,22 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
         f'title="{escape(feed.title)}">'
         for feed in available
     )
+    autodiscovery += "\n" + "\n".join(
+        f'<link rel="alternate" href="{BASE}{rss_path(feed)}" type="application/rss+xml" '
+        f'title="{escape(feed.title)} (RSS)">'
+        for feed in available
+    )
     collections = []
     for feed in SUBSCRIPTIONS:
         current = ' aria-current="page"' if feed == subscription else ""
         collections.append(f'<a href="{BASE}{feed.landing}"{current}>{escape(feed.label)}</a>')
     feeds = [feed_link(BASE + feed.path, feed.label, "Atom") for feed in available]
+    rss_options = ""
+    if subscription == ALL_UPDATES:
+        rss_links = "\n".join(feed_link(BASE + rss_path(feed), feed.label, "RSS") for feed in available)
+        rss_options = f'<details><summary>RSS feed addresses</summary><nav aria-label="RSS feeds">{rss_links}</nav></details>'
+    else:
+        feeds.append(feed_link(BASE + rss_path(subscription), subscription.label, "RSS"))
     if subscription in (ALL_UPDATES, LEARNING_UPDATES):
         label, url = QUANT_LAB_FEED
         feeds.append(feed_link(url, label, "Atom"))
@@ -978,6 +1029,7 @@ a {{ text-underline-offset: .15em; }}
 <nav aria-label="Subscribe in a feed reader">
 {feed_links}
 </nav>
+{rss_options}
 {subscription_bundle}
 {offers_subscription}
 <p id="feed-status" role="status" aria-live="polite"></p>
@@ -1070,6 +1122,7 @@ def main():
         if not selected:
             raise SystemExit(f"{subscription.title} would publish an empty feed")
         documents[output / subscription.path] = atom_document(selected, subscription)
+        documents[output / rss_path(subscription)] = rss_document(selected, subscription)
         html = html_document(
             selected, subscription, echoes_retained=echoes_retained, releases_retained=releases_retained,
             product_videos_retained=product_videos_retained
