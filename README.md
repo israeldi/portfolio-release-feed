@@ -14,4 +14,6 @@ GitHub Actions reads the public sources every six hours and publishes an updated
 
 To follow confirmed sale dates, add the [offers calendar URL](https://israeldi.github.io/portfolio-release-feed/offers.ics) as a subscription in your calendar app. It uses the same storefront verification as the product feed and lists only currently verified scheduled or active offers. Your calendar app decides when it refreshes the subscription.
 
+The sitemap keeps a date for each collection's last significant change. The publisher compares main content and links with fingerprints from the previous public build. Routine refreshes and temporary source notices preserve the date. A missing or unverified date is omitted.
+
 Run `python3 build_feed.py` to verify the public sources and write the HTML, Atom, calendar, and sitemap outputs under `_site/`.

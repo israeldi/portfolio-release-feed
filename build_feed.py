@@ -14,6 +14,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 from xml.etree import ElementTree as ET
 
+from crawl_freshness import STATE_FILE, previous_records, update_records
 from offers_calendar import calendar_document
 from reconcile_offer import ANNOUNCED, SALE_PAGE, TRIAL_PAGE, offer_notice
 
@@ -876,14 +877,14 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
                 referral = referral_link(*PRODUCT_REFERRALS[source.name])
             groups.append(f"<section><h2>{escape(source.name)}</h2>{referral}<ul>{''.join(rows)}</ul></section>")
     address = BASE + subscription.landing
-    echoes_notice = ('<p>Showing previously published Echoes videos while the YouTube feed is temporarily unavailable.</p>'
+    echoes_notice = ('<p role="status">Showing previously published Echoes videos while the YouTube feed is temporarily unavailable.</p>'
                      if echoes_retained and subscription in (ALL_UPDATES, ECHOES_UPDATES) else "")
     release_notice = (
-        '<p>Some GitHub release entries show the last published information while the source is temporarily unavailable.</p>'
+        '<p role="status">Some GitHub release entries show the last published information while the source is temporarily unavailable.</p>'
         if releases_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES) else ""
     )
     video_notice = (
-        '<p>Some product videos show the last published information while a YouTube feed is temporarily unavailable.</p>'
+        '<p role="status">Some product videos show the last published information while a YouTube feed is temporarily unavailable.</p>'
         if product_videos_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES) else ""
     )
     title = escape(subscription.title)
@@ -989,12 +990,16 @@ a {{ text-underline-offset: .15em; }}
 """
 
 
-def sitemap_document():
+def sitemap_document(freshness):
     ET.register_namespace("", SITEMAP)
     root = ET.Element(f"{{{SITEMAP}}}urlset")
     for subscription in SUBSCRIPTIONS:
         url = ET.SubElement(root, f"{{{SITEMAP}}}url")
-        ET.SubElement(url, f"{{{SITEMAP}}}loc").text = BASE + subscription.landing
+        canonical = BASE + subscription.landing
+        ET.SubElement(url, f"{{{SITEMAP}}}loc").text = canonical
+        lastmod = freshness[canonical]["lastmod"]
+        if lastmod:
+            ET.SubElement(url, f"{{{SITEMAP}}}lastmod").text = lastmod
     ET.indent(root)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
@@ -1052,11 +1057,11 @@ def main():
     output = Path("_site")
     output.mkdir(exist_ok=True)
     documents = {
-        output / "sitemap.xml": sitemap_document(),
         output / "subscriptions.opml": subscription_list(),
         output / OFFERS_CALENDAR: calendar_document(notice[1] if notice else None),
         output / "copy-feed.js": Path(__file__).with_name("copy-feed.js").read_bytes(),
     }
+    pages = {}
     for subscription in SUBSCRIPTIONS:
         selected = [item for item in ordered if item.source.name in subscription.sources
                     or (subscription == LEARNING_UPDATES and item.identifier == MONTE_CARLO)
@@ -1065,10 +1070,17 @@ def main():
         if not selected:
             raise SystemExit(f"{subscription.title} would publish an empty feed")
         documents[output / subscription.path] = atom_document(selected, subscription)
-        documents[output / subscription.landing / "index.html"] = html_document(
+        html = html_document(
             selected, subscription, echoes_retained=echoes_retained, releases_retained=releases_retained,
             product_videos_retained=product_videos_retained
-        ).encode("utf-8")
+        )
+        pages[BASE + subscription.landing] = html
+        documents[output / subscription.landing / "index.html"] = html.encode("utf-8")
+    today = datetime.now(timezone.utc).date()
+    old, allow_changed_dates = previous_records(BASE, today)
+    freshness = update_records(pages, old, today, allow_changed_dates)
+    documents[output / "sitemap.xml"] = sitemap_document(freshness)
+    documents[output / STATE_FILE] = (json.dumps({"schema": 1, "pages": freshness}, indent=2) + "\n").encode("utf-8")
     for path, document in documents.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(document)

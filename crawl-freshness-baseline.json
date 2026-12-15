@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "pages": {
+    "https://israeldi.github.io/portfolio-release-feed/": {
+      "digest": "f891b6be9cdd9820e3a034205dc79578d8f597603cfb07953aba5305194d7805",
+      "lastmod": "2026-12-15"
+    },
+    "https://israeldi.github.io/portfolio-release-feed/products/": {
+      "digest": "b77294ddb7c558e3bbf1dfaa8cae67c053a53d93e45d7683293fe94bdce929f7",
+      "lastmod": "2026-12-15"
+    },
+    "https://israeldi.github.io/portfolio-release-feed/echoes/": {
+      "digest": "f274bc474a24b59661329049c96b5473aa68039ba3ca685b3ba76323206c2d99",
+      "lastmod": "2026-12-15"
+    },
+    "https://israeldi.github.io/portfolio-release-feed/learning/": {
+      "digest": "22ab3bad5429594b246409a9b78762e412b3eb22e631e0990cb59dd2f6719d1d",
+      "lastmod": "2026-12-15"
+    },
+    "https://israeldi.github.io/portfolio-release-feed/nib/": {
+      "digest": "24ae16665fd8f20e1f9cac64cd5580ac1a636bf4a39824ee4a144529ac84da94",
+      "lastmod": "2026-12-15"
+    }
+  },
+  "date_evidence": [
+    "https://github.com/israeldi/portfolio-release-feed/actions/runs/49514244287",
+    "https://github.com/israeldi/portfolio-release-feed/actions/runs/49515373947",
+    "https://israeldi.github.io/portfolio-release-feed/echoes.xml",
+    "https://israeldi.github.io/portfolio-release-feed/nib/"
+  ]
+}
