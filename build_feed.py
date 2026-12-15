@@ -219,6 +219,7 @@ ALL_UPDATES = Subscription(
 PRODUCT_EXAMPLE_ACTIONS = {
     PORTFOLIO + "/kerf-keep/offcut-fit-challenge/": PORTFOLIO + "/kerf-keep/downloads/starter-pack/#files",
     PORTFOLIO + "/kerf-keep/sheet-order-challenge/": PORTFOLIO + "/kerf-keep/downloads/starter-pack/",
+    PORTFOLIO + "/the-book-of-fullness/eclesiastes-en-siete-dias/": PORTFOLIO + "/the-book-of-fullness/eclesiastes-en-siete-dias/calendario.html",
     PORTFOLIO + "/chartreceipt-two-slides-one-workbook/": "https://chartreceipt-demo.idiego612.chatgpt.site/#deck-structure",
     PORTFOLIO + "/shelfrelay-stock-preview-challenge/": (
         PORTFOLIO + "/shelfrelay-woocommerce-stock/#compare-three-outcomes-for-an-existing-isbn"
