@@ -35,6 +35,7 @@ CHANNEL_URL = "https://www.youtube.com/channel/" + CHANNEL
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
 YOUTUBE_EMBED = re.compile(r"https://www\.youtube(?:-nocookie)?\.com/embed/([A-Za-z0-9_-]{11})(?:\?[^#]*)?")
 ECHOES_ROOT = PORTFOLIO + "/echoes-of-eden/"
+ECHOES_YEAR_END_GUIDE = ECHOES_ROOT + "before-the-year-turns/"
 ECHOES_GUIDE_URL = re.compile(re.escape(ECHOES_ROOT) + r"[a-z0-9-]+/\Z")
 ECHOES_GUIDE_LABEL = "Read the companion guide"
 PRODUCT_VIDEO_START = datetime(2026, 12, 15, 9, 35, tzinfo=timezone.utc)
@@ -269,9 +270,9 @@ PRODUCT_UPDATES = Subscription(
 ECHOES_UPDATES = Subscription(
     "echoes.xml",
     "echoes/",
-    "Echoes of Eden videos",
+    "Echoes of Eden videos and reading guides",
     "Echoes of Eden releases",
-    "Recent Echoes of Eden videos.",
+    "Recent Echoes of Eden videos and reading guides.",
     frozenset({"Echoes of Eden"}),
 )
 LEARNING_UPDATES = Subscription(
@@ -1395,6 +1396,8 @@ def main():
         else:
             selected = [item for item in ordered if item.source.name in subscription.sources
                         or (subscription == LEARNING_UPDATES and item.identifier == MONTE_CARLO)
+                        or (subscription == ECHOES_UPDATES and item.source == PORTFOLIO_UPDATES
+                            and item.url == ECHOES_YEAR_END_GUIDE)
                         or (subscription == PRODUCT_UPDATES and item.source.name == "Portfolio"
                             and item.url in PRODUCT_EXAMPLE_ACTIONS)]
         if not selected:
