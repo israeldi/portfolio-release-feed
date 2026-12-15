@@ -60,20 +60,28 @@ SOURCES = (
 @dataclass(frozen=True)
 class Subscription:
     path: str
+    landing: str
+    label: str
     title: str
     description: str
     sources: frozenset[str]
 
 
-ALL_UPDATES = Subscription("feed.xml", TITLE, DESCRIPTION, frozenset(source.name for source in SOURCES))
+ALL_UPDATES = Subscription(
+    "feed.xml", "", "All updates", TITLE, DESCRIPTION, frozenset(source.name for source in SOURCES),
+)
 PRODUCT_UPDATES = Subscription(
     "products.xml",
+    "products/",
+    "Product releases and walkthroughs",
     "Product releases and walkthroughs from Israel Diego",
     "Recent releases and worked examples for Reconcile, Flamingo tools, Nib’s Little Kitchen, and other products.",
     frozenset({"Reconcile", "Flamingo tools", "Product walkthroughs", "Nib’s Little Kitchen"}),
 )
 ECHOES_UPDATES = Subscription(
     "echoes.xml",
+    "echoes/",
+    "Echoes of Eden videos",
     "Echoes of Eden releases",
     "Recent Echoes of Eden videos.",
     frozenset({"Echoes of Eden"}),
@@ -266,7 +274,7 @@ def atom_document(entries, subscription):
     author = ET.SubElement(feed, atom("author"))
     ET.SubElement(author, atom("name")).text = "Israel Diego"
     ET.SubElement(feed, atom("link"), rel="self", href=address, type="application/atom+xml")
-    ET.SubElement(feed, atom("link"), rel="alternate", href=BASE, type="text/html")
+    ET.SubElement(feed, atom("link"), rel="alternate", href=BASE + subscription.landing, type="text/html")
     for item in entries:
         entry = ET.SubElement(feed, atom("entry"))
         ET.SubElement(entry, atom("id")).text = item.identifier
@@ -281,7 +289,7 @@ def atom_document(entries, subscription):
     return ET.tostring(feed, encoding="utf-8", xml_declaration=True)
 
 
-def html_document(entries):
+def html_document(entries, subscription):
     groups = []
     for source in SOURCES:
         rows = []
@@ -290,29 +298,43 @@ def html_document(entries):
             summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
             rows.append(f'<li><time datetime="{day}">{day:%b %d, %Y}</time> '
                         f'<a href="{escape(item.url)}">{escape(item.title)}</a>{summary}</li>')
-        groups.append(f"<section><h2>{escape(source.name)}</h2><ul>{''.join(rows)}</ul></section>")
+        if rows:
+            groups.append(f"<section><h2>{escape(source.name)}</h2><ul>{''.join(rows)}</ul></section>")
+    address = BASE + subscription.landing
+    title = escape(subscription.title)
+    description = escape(subscription.description)
+    available = SUBSCRIPTIONS if subscription == ALL_UPDATES else (subscription,)
     autodiscovery = "\n".join(
-        f'<link rel="alternate" href="{BASE}{subscription.path}" type="application/atom+xml" '
-        f'title="{escape(subscription.title)}">'
-        for subscription in SUBSCRIPTIONS
+        f'<link rel="alternate" href="{BASE}{feed.path}" type="application/atom+xml" '
+        f'title="{escape(feed.title)}">'
+        for feed in available
     )
+    collections = []
+    for feed in SUBSCRIPTIONS:
+        current = ' aria-current="page"' if feed == subscription else ""
+        collections.append(f'<a href="{BASE}{feed.landing}"{current}>{escape(feed.label)}</a>')
+    feeds = [f'<a href="{BASE}{feed.path}">{escape(feed.label)} (Atom)</a>' for feed in available]
+    if subscription == ALL_UPDATES:
+        feeds.append(f'<a href="{PORTFOLIO}/r-tutorials/feed.xml">Full-text R tutorials (RSS)</a>')
+    collection_links = "\n".join(collections)
+    feed_links = "\n".join(feeds)
     return f"""<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{TITLE}</title>
-<meta name="description" content="{DESCRIPTION}">
-<link rel="canonical" href="{BASE}">
+<title>{title}</title>
+<meta name="description" content="{description}">
+<link rel="canonical" href="{address}">
 {autodiscovery}
 <meta property="og:type" content="website">
-<meta property="og:title" content="{TITLE}">
-<meta property="og:description" content="{DESCRIPTION}">
-<meta property="og:url" content="{BASE}">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{description}">
+<meta property="og:url" content="{address}">
 <meta property="og:image" content="{SHARE_IMAGE}">
 <meta property="og:image:alt" content="Portrait of Israel Diego">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="{TITLE}">
-<meta name="twitter:description" content="{DESCRIPTION}">
+<meta name="twitter:title" content="{title}">
+<meta name="twitter:description" content="{description}">
 <meta name="twitter:image" content="{SHARE_IMAGE}">
 <style>
 :root {{ color-scheme: light dark; font: 100%/1.55 system-ui, sans-serif; }}
@@ -333,18 +355,28 @@ a {{ text-underline-offset: .15em; }}
 <a href="{PORTFOLIO}/products/">Products and free resources</a>
 <a href="{PORTFOLIO}/echoes-of-eden/">Echoes of Eden</a>
 </nav>
-<h1>{TITLE}</h1>
-<p>{DESCRIPTION}</p>
+<h1>{title}</h1>
+<p>{description}</p>
+<nav aria-label="Release collections">
+{collection_links}
+</nav>
 <nav aria-label="Subscribe in a feed reader">
-<a href="{ALL_UPDATES.path}">All updates</a>
-<a href="{PRODUCT_UPDATES.path}">Product releases and walkthroughs</a>
-<a href="{ECHOES_UPDATES.path}">Echoes of Eden videos</a>
-<a href="{PORTFOLIO}/r-tutorials/feed.xml">Full-text R tutorials</a>
+{feed_links}
 </nav>
 {''.join(groups)}
 </main>
 </html>
 """
+
+
+def sitemap_document():
+    ET.register_namespace("", SITEMAP)
+    root = ET.Element(f"{{{SITEMAP}}}urlset")
+    for subscription in SUBSCRIPTIONS:
+        url = ET.SubElement(root, f"{{{SITEMAP}}}url")
+        ET.SubElement(url, f"{{{SITEMAP}}}loc").text = BASE + subscription.landing
+    ET.indent(root)
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
 def main():
@@ -366,15 +398,16 @@ def main():
     ordered = sorted(entries.values(), key=lambda item: (item.published, item.identifier), reverse=True)
     output = Path("_site")
     output.mkdir(exist_ok=True)
-    documents = {}
+    documents = {output / "sitemap.xml": sitemap_document()}
     for subscription in SUBSCRIPTIONS:
         selected = [item for item in ordered if item.source.name in subscription.sources]
         if not selected:
             raise SystemExit(f"{subscription.title} would publish an empty feed")
-        documents[subscription.path] = atom_document(selected, subscription)
+        documents[output / subscription.path] = atom_document(selected, subscription)
+        documents[output / subscription.landing / "index.html"] = html_document(selected, subscription).encode("utf-8")
     for path, document in documents.items():
-        (output / path).write_bytes(document)
-    (output / "index.html").write_text(html_document(ordered), encoding="utf-8")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(document)
     for source in SOURCES:
         print(f"{source.name}: {sum(item.source == source for item in ordered)} entries")
 
