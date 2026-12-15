@@ -71,7 +71,7 @@ WALKTHROUGH_ACTIONS = {
     "/products/access-file-extractor-demo/": PORTFOLIO + "/flamingo-api-operations/#access-export",
     "/products/archiveproof-demo/": PORTFOLIO + "/archiveproof/same-page/",
     "/products/calcreceipt-demo/": PORTFOLIO + "/calcreceipt/",
-    "/products/chartreceipt-demo/": PORTFOLIO + "/chartreceipt/",
+    "/products/chartreceipt-demo/": PORTFOLIO + "/chartreceipt-two-slides-one-workbook/",
     "/products/creativepack-zip-preflight/": PORTFOLIO + "/creativepack/#check-the-byte-budget-before-processing",
     "/products/editionreceipt-demo/": PORTFOLIO + "/editionreceipt/",
     "/products/guidebranch-demo/": "https://guidebranch-demo.idiego612.chatgpt.site/",
@@ -155,6 +155,7 @@ LESSONS = Source("Runnable Python and R lessons", "https://gist.github.com/israe
 PRACTICE_LESSONS = Source("SQL and quantitative finance lessons", PORTFOLIO + "/practice/", PORTFOLIO + "/practice/")
 SQL_INVOICES = LESSONS.identity + "a8441c10ac200ed29121a7fc43e75310"
 SQL_RETENTION = "https://github.com/israeldi/israeldi/blob/main/ds-ml-interview-masterpack-free-preview.md"
+SQL_MACHINE_COUNTS = PORTFOLIO + "/practice/sql-count-readings-by-machine/"
 MONTE_CARLO = PORTFOLIO + "/projects/monte-carlo-bookdown-guide/"
 WEALTH_EXERCISE = "https://github.com/israeldi/israeldi/tree/main/wealth-budget-check"
 WEALTH_REVISIONS = Source(
@@ -178,6 +179,7 @@ LEARNING_REFERRALS = {
     LESSONS.identity + "c53def5c3f58ae2c5fcf4e24a0d490a1": R_WORKBOOK,
     LESSONS.identity + "1a57e70e4f755532620b3f61cd9182d5": QUANT_FINANCE,
     SQL_INVOICES: PRODUCT_REFERRALS["Reconcile"],
+    SQL_MACHINE_COUNTS: (SQL_MACHINE_COUNTS + "Count-Readings-by-Machine.sql", "Download the SQLite query"),
     SQL_RETENTION: (
         PORTFOLIO + "/data-science-ml-interview-masterpack/",
         "Try the interview exercises and explore the full preparation pack",
@@ -404,6 +406,9 @@ def runnable_lessons():
 
 def applied_examples():
     for url, title, published, updated, summary in (
+        (SQL_MACHINE_COUNTS, "Why does an empty machine show one reading?",
+         "2026-12-15T11:14:18Z", "2026-12-15T11:14:18Z",
+         "Compare joined rows, reading records, and measured values in the same three-machine LEFT JOIN exercise."),
         (SQL_INVOICES, "Review matching payment amounts with different invoice references",
          "2026-12-15T02:38:06Z", "2026-12-15T04:19:16Z",
          "Compare two fictional CSV rows with the same amount and decide whether to clear the match."),
