@@ -216,15 +216,19 @@ ALL_UPDATES = Subscription(
     "feed.xml", "", "All updates", TITLE, DESCRIPTION,
     frozenset(source.name for source in SOURCES) | {LESSONS.name, PRACTICE_LESSONS.name, QUOTE_REVISIONS.name},
 )
-PRODUCT_EXAMPLE_URLS = frozenset({
-    PORTFOLIO + "/kerf-keep/offcut-fit-challenge/",
-    PORTFOLIO + "/chartreceipt-two-slides-one-workbook/",
-    PORTFOLIO + "/shelfrelay-stock-preview-challenge/",
-    PORTFOLIO + "/localereceipt/",
-    PORTFOLIO + "/guidebranch/replay-a-corrected-answer/",
-    PORTFOLIO + "/calcreceipt/identify-the-formula-error/",
-    PORTFOLIO + "/kitgather/partial-shipment/",
-})
+PRODUCT_EXAMPLE_ACTIONS = {
+    PORTFOLIO + "/kerf-keep/offcut-fit-challenge/": PORTFOLIO + "/kerf-keep/downloads/starter-pack/#files",
+    PORTFOLIO + "/chartreceipt-two-slides-one-workbook/": "https://chartreceipt-demo.idiego612.chatgpt.site/#deck-structure",
+    PORTFOLIO + "/shelfrelay-stock-preview-challenge/": (
+        PORTFOLIO + "/shelfrelay-woocommerce-stock/#compare-three-outcomes-for-an-existing-isbn"
+    ),
+    PORTFOLIO + "/localereceipt/": "https://www.agensi.io/skills/localereceipt-translation-update-handoff",
+    PORTFOLIO + "/guidebranch/replay-a-corrected-answer/": "https://guidebranch-demo.idiego612.chatgpt.site/",
+    PORTFOLIO + "/calcreceipt/identify-the-formula-error/": (
+        PORTFOLIO + "/calcreceipt/#refresh-a-workbook-your-workflow-will-read"
+    ),
+    PORTFOLIO + "/kitgather/partial-shipment/": "https://www.agensi.io/skills/kitgather-kit-assembly-packing-handoff",
+}
 PRODUCT_UPDATES = Subscription(
     "products.xml",
     "products/",
@@ -828,8 +832,10 @@ class WalkthroughAction(HTMLParser):
         self.label = None
 
     def handle_starttag(self, tag, attributes):
-        href = dict(attributes).get("href")
-        if tag == "a" and self.label is None and href and urljoin(self.page_url, href) == self.destination:
+        attrs = dict(attributes)
+        href = attrs.get("href")
+        if (tag == "a" and self.label is None and href and "hidden" not in attrs
+                and attrs.get("aria-hidden") != "true" and urljoin(self.page_url, href) == self.destination):
             self.parts = []
 
     def handle_data(self, data):
@@ -847,8 +853,13 @@ class NoWalkthroughRedirect(HTTPRedirectHandler):
         return None
 
 
-def confirm_walkthrough_action(item):
-    destination = WALKTHROUGH_ACTIONS.get(urlsplit(item.url).path)
+def confirm_product_action(item):
+    if item.source.name == "Product walkthroughs":
+        destination = WALKTHROUGH_ACTIONS.get(urlsplit(item.url).path)
+    elif item.source.name == "Portfolio":
+        destination = PRODUCT_EXAMPLE_ACTIONS.get(item.url)
+    else:
+        return item
     if destination is None:
         return item
     request = Request(item.url, headers={"User-Agent": "IsraelDiegoPortfolioFeed/1.0", "Accept": "text/html"})
@@ -1213,11 +1224,14 @@ def main():
             duplicate = entries.get(identifier)
             if duplicate and duplicate.source in PRODUCT_VIDEO_SOURCES:
                 entries.pop(identifier)
+    examples = [item for item in entries.values()
+                if item.source.name == "Portfolio" and item.url in PRODUCT_EXAMPLE_ACTIONS]
     with ThreadPoolExecutor(max_workers=5) as pool:
-        confirmed = list(pool.map(confirm_walkthrough_action, walkthroughs))
+        confirmed = list(pool.map(confirm_product_action, [*walkthroughs, *examples]))
     for item in confirmed:
         entries[item.identifier] = item
-    print(f"Product walkthroughs with a confirmed next step: {sum(bool(item.walkthrough_action) for item in confirmed)}/{len(confirmed)}")
+    print(f"Product videos and examples with a confirmed next step: "
+          f"{sum(bool(item.walkthrough_action) for item in confirmed)}/{len(confirmed)}")
     notice = offer_notice(datetime.now(timezone.utc))
     if notice:
         title, summary, revised = notice
@@ -1236,7 +1250,7 @@ def main():
         selected = [item for item in ordered if item.source.name in subscription.sources
                     or (subscription == LEARNING_UPDATES and item.identifier == MONTE_CARLO)
                     or (subscription == PRODUCT_UPDATES and item.source.name == "Portfolio"
-                        and item.url in PRODUCT_EXAMPLE_URLS)]
+                        and item.url in PRODUCT_EXAMPLE_ACTIONS)]
         if not selected:
             raise SystemExit(f"{subscription.title} would publish an empty feed")
         documents[output / subscription.path] = atom_document(selected, subscription)
