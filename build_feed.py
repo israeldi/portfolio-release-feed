@@ -161,6 +161,12 @@ ALL_UPDATES = Subscription(
     "feed.xml", "", "All updates", TITLE, DESCRIPTION,
     frozenset(source.name for source in SOURCES) | {LESSONS.name, PRACTICE_LESSONS.name},
 )
+PRODUCT_EXAMPLE_URLS = frozenset({
+    PORTFOLIO + "/kerf-keep/offcut-fit-challenge/",
+    PORTFOLIO + "/chartreceipt-two-slides-one-workbook/",
+    PORTFOLIO + "/shelfrelay-stock-preview-challenge/",
+    PORTFOLIO + "/localereceipt/",
+})
 PRODUCT_UPDATES = Subscription(
     "products.xml",
     "products/",
@@ -848,7 +854,9 @@ def main():
     }
     for subscription in SUBSCRIPTIONS:
         selected = [item for item in ordered if item.source.name in subscription.sources
-                    or (subscription == LEARNING_UPDATES and item.identifier == MONTE_CARLO)]
+                    or (subscription == LEARNING_UPDATES and item.identifier == MONTE_CARLO)
+                    or (subscription == PRODUCT_UPDATES and item.source.name == "Portfolio"
+                        and item.url in PRODUCT_EXAMPLE_URLS)]
         if not selected:
             raise SystemExit(f"{subscription.title} would publish an empty feed")
         documents[output / subscription.path] = atom_document(selected, subscription)
