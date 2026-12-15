@@ -168,6 +168,7 @@ PRODUCT_EXAMPLE_URLS = frozenset({
     PORTFOLIO + "/chartreceipt-two-slides-one-workbook/",
     PORTFOLIO + "/shelfrelay-stock-preview-challenge/",
     PORTFOLIO + "/localereceipt/",
+    PORTFOLIO + "/guidebranch/replay-a-corrected-answer/",
 })
 PRODUCT_UPDATES = Subscription(
     "products.xml",
