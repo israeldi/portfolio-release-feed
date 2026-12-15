@@ -78,7 +78,7 @@ WALKTHROUGH_ACTIONS = {
     "/products/chartreceipt-demo/": PORTFOLIO + "/chartreceipt-two-slides-one-workbook/",
     "/products/creativepack-zip-preflight/": PORTFOLIO + "/creativepack/#check-the-byte-budget-before-processing",
     "/products/editionreceipt-demo/": PORTFOLIO + "/editionreceipt/",
-    "/products/guidebranch-demo/": "https://guidebranch-demo.idiego612.chatgpt.site/",
+    "/products/guidebranch-demo/": PORTFOLIO + "/guidebranch/replay-a-corrected-answer/",
     "/products/localereceipt-demo/": PORTFOLIO + "/localereceipt/",
     "/products/patterncopy-demo/": PORTFOLIO + "/patterncopy/",
     "/products/reconcile-invoice-payment-walkthrough/": "https://reconcile-spreadsheet-review.idiego612.chatgpt.site/walkthrough/",
