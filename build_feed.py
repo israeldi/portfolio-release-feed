@@ -1,9 +1,13 @@
 """Publish a subscriber feed from Israel Diego's existing public feeds."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from html import escape
+import json
 from pathlib import Path
 import re
+from time import sleep
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
@@ -15,6 +19,9 @@ YOUTUBE = "http://www.youtube.com/xml/schemas/2015"
 CHANNEL = "UCNtOMGF2JZCi3nDs-1kBV2A"
 CHANNEL_URL = "https://www.youtube.com/channel/" + CHANNEL
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
+NIB_ID = 6829138641
+SITEMAP = "http://www.sitemaps.org/schemas/sitemap/0.9"
+VIDEO = "http://www.google.com/schemas/sitemap-video/1.1"
 MAX_RESPONSE = 2 * 1024 * 1024
 TITLE = "Updates from Israel Diego"
 DESCRIPTION = "New resources, product releases and Echoes of Eden videos."
@@ -26,6 +33,7 @@ class Source:
     url: str
     identity: str
     release_root: str = ""
+    format: str = "atom"
 
 
 def github_source(name, repository, repository_id):
@@ -39,6 +47,12 @@ SOURCES = (
            CHANNEL_URL),
     github_source("Reconcile", "reconcile-csv-review-trial", "1485894273"),
     github_source("Flamingo tools", "flamingo-api-examples", "1441138352"),
+    Source("Product walkthroughs", PORTFOLIO + "/products/video-sitemap.xml",
+           PORTFOLIO + "/products/", format="sitemap"),
+    Source("R tutorials", PORTFOLIO + "/r-tutorials/feed.xml",
+           PORTFOLIO + "/r-tutorials/", format="rss"),
+    Source("Nib’s Little Kitchen", f"https://itunes.apple.com/lookup?id={NIB_ID}&country=us",
+           "com.israeldi.nibslittlekitchen", format="apple"),
 )
 
 
@@ -57,8 +71,12 @@ def atom(name):
     return f"{{{ATOM}}}{name}"
 
 
+def clip(text, maximum):
+    return " ".join(text.split())[:maximum]
+
+
 def bounded_text(node, name, maximum):
-    return " ".join(node.findtext(atom(name), "").split())[:maximum]
+    return clip(node.findtext(atom(name), ""), maximum)
 
 
 def timestamp(value):
@@ -70,12 +88,21 @@ def timestamp(value):
 
 def fetch(source):
     request = Request(source.url, headers={"User-Agent": "IsraelDiegoPortfolioFeed/1.0"})
-    with urlopen(request, timeout=15) as response:
-        if response.status != 200 or response.url != source.url:
-            raise ValueError("Unexpected feed destination or HTTP status")
-        if response.headers.get_content_type() not in {"application/atom+xml", "application/xml", "text/xml"}:
-            raise ValueError("Unexpected feed media type")
-        document = response.read(MAX_RESPONSE + 1)
+    xml_types = {"application/atom+xml", "application/rss+xml", "application/xml", "text/xml"}
+    accepted = {"application/json", "text/javascript"} if source.format == "apple" else xml_types
+    for attempt in range(2):
+        try:
+            with urlopen(request, timeout=12) as response:
+                if response.status != 200 or response.url != source.url:
+                    raise ValueError("Unexpected feed destination or HTTP status")
+                if response.headers.get_content_type() not in accepted:
+                    raise ValueError("Unexpected feed media type")
+                document = response.read(MAX_RESPONSE + 1)
+            break
+        except OSError as error:
+            if attempt or isinstance(error, HTTPError) and error.code < 500 and error.code != 429:
+                raise
+            sleep(1)
     if len(document) > MAX_RESPONSE or re.search(br"<!\s*(DOCTYPE|ENTITY)\b", document, re.IGNORECASE):
         raise ValueError("Feed exceeded its size limit or contained an XML declaration for entities")
     return document
@@ -143,6 +170,64 @@ def parse(source, document):
     if not entries:
         raise ValueError("The source feed returned no entries")
     return entries
+
+
+def owned_route(source, url):
+    parsed = urlsplit(url)
+    return (url.startswith(source.identity) and parsed.netloc == "israeldi.github.io"
+            and parsed.scheme == "https" and not parsed.query and not parsed.fragment
+            and not {".", ".."}.intersection(parsed.path.split("/")))
+
+
+def parse_tutorials(source, document):
+    channel = ET.fromstring(document).find("channel")
+    if channel is None or channel.findtext("link") != source.identity:
+        raise ValueError("R tutorial channel identity did not match")
+    for node in channel.findall("item"):
+        url = node.findtext("link", "")
+        title = clip(node.findtext("title", ""), 240)
+        if not title or url != node.findtext("guid") or not owned_route(source, url):
+            raise ValueError("Invalid R tutorial entry")
+        published = parsedate_to_datetime(node.findtext("pubDate", ""))
+        if published.tzinfo is None:
+            raise ValueError("R tutorial publication time must carry a timezone")
+        summary = clip(node.findtext("description", ""), 380)
+        yield Entry(source, url, url, title, published, published, summary)
+
+
+def parse_walkthroughs(source, document):
+    sitemap = ET.fromstring(document)
+    if sitemap.tag != f"{{{SITEMAP}}}urlset":
+        raise ValueError("Invalid product video sitemap")
+    for node in sitemap.findall(f"{{{SITEMAP}}}url"):
+        url = node.findtext(f"{{{SITEMAP}}}loc", "")
+        videos = node.findall(f"{{{VIDEO}}}video")
+        if len(videos) != 1 or not owned_route(source, url):
+            raise ValueError("Invalid product video page")
+        video = videos[0]
+        title = clip(video.findtext(f"{{{VIDEO}}}title", ""), 240)
+        if not title:
+            raise ValueError("Product video needs a public title")
+        summary = clip(video.findtext(f"{{{VIDEO}}}description", ""), 380)
+        published = timestamp(video.findtext(f"{{{VIDEO}}}publication_date", ""))
+        yield Entry(source, url, url, title, published, published, summary)
+
+
+def parse_nib(source, document):
+    lookup = json.loads(document)
+    records = lookup.get("results", [])
+    if lookup.get("resultCount") != 1 or len(records) != 1:
+        raise ValueError("Expected one App Store listing for Nib")
+    app = records[0]
+    store = "https://apps.apple.com/us/app/nibs-little-kitchen/id" + str(NIB_ID)
+    version = app.get("version", "")
+    if (app.get("trackId") != NIB_ID or app.get("bundleId") != source.identity
+            or app.get("sellerName") != "Israel Diego" or app.get("trackViewUrl", "").split("?", 1)[0] != store
+            or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", version)):
+        raise ValueError("Nib App Store listing identity did not match")
+    published = timestamp(app.get("currentVersionReleaseDate", ""))
+    title = f"Nib’s Little Kitchen {version} for iPhone and iPad"
+    return [Entry(source, store + "#version-" + version, store, title, published, published, "Available on the App Store.")]
 
 
 def atom_document(entries):
@@ -218,15 +303,19 @@ a {{ text-underline-offset: .15em; }}
 
 def main():
     entries = {}
+    parsers = {"atom": parse, "sitemap": parse_walkthroughs, "rss": parse_tutorials, "apple": parse_nib}
     for source in SOURCES:
         try:
-            for item in parse(source, fetch(source)):
+            parsed = list(parsers[source.format](source, fetch(source)))
+            if not parsed or len({item.identifier for item in parsed}) != len(parsed):
+                raise ValueError("Source returned a blank or duplicate entry list")
+            for item in parsed:
                 earlier = entries.get(item.identifier)
                 if earlier and earlier.url != item.url:
                     raise ValueError("Conflicting stable item identity")
                 if not earlier or item.updated > earlier.updated:
                     entries[item.identifier] = item
-        except (OSError, ValueError, ET.ParseError) as error:
+        except (OSError, TypeError, ValueError, ET.ParseError) as error:
             raise SystemExit(f"{source.name}: {error}") from error
     ordered = sorted(entries.values(), key=lambda item: (item.published, item.identifier), reverse=True)
     output = Path("_site")
