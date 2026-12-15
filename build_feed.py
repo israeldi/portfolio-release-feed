@@ -19,6 +19,10 @@ from offers_calendar import calendar_document
 from reconcile_offer import ANNOUNCED, SALE_PAGE, TRIAL_PAGE, offer_notice
 
 PORTFOLIO = "https://israeldi.github.io"
+SPANISH_BOOK_ROOT = PORTFOLIO + "/the-book-of-fullness/"
+SPANISH_READING_PLAN = SPANISH_BOOK_ROOT + "eclesiastes-en-siete-dias/"
+SPANISH_BOOK_SITE = "https://the-book-of-fullness-global.idiego612.chatgpt.site/"
+XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 BASE = PORTFOLIO + "/portfolio-release-feed/"
 R_TUTORIALS_FEED_URL = PORTFOLIO + "/r-tutorials/feed.xml"
 OFFERS_CALENDAR = "offers.ics"
@@ -143,9 +147,11 @@ FERMI_FEED_URL = PORTFOLIO + "/quantlab/fermi/feed.xml"
 FERMI_EXAMPLES = Source("Fermi worked examples", FERMI_FEED_URL, FERMI_FEED_URL)
 
 
+PORTFOLIO_UPDATES = Source("Portfolio", PORTFOLIO + "/updates.xml", PORTFOLIO + "/updates.xml")
+
 SOURCES = (
     FERMI_EXAMPLES,
-    Source("Portfolio", PORTFOLIO + "/updates.xml", PORTFOLIO + "/updates.xml"),
+    PORTFOLIO_UPDATES,
     youtube_source("Echoes of Eden", CHANNEL),
     RECONCILE,
     github_source("Flamingo tools", "flamingo-api-examples", "1441138352"),
@@ -210,6 +216,7 @@ class Subscription:
     title: str
     description: str
     sources: frozenset[str]
+    language: str = "en"
 
 
 ALL_UPDATES = Subscription(
@@ -264,7 +271,16 @@ NIB_UPDATES = Subscription(
     "Follow the latest US App Store release for Nib’s Little Kitchen on iPhone and iPad.",
     frozenset({NIB_NAME}),
 )
-SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, NIB_UPDATES)
+SPANISH_BOOK_UPDATES = Subscription(
+    "plenitud.xml",
+    "plenitud/",
+    "El libro de la plenitud",
+    "El libro de la plenitud · Novedades en español",
+    "Sigue las novedades en español de El libro de la plenitud y sus recursos gratuitos de lectura.",
+    frozenset({PORTFOLIO_UPDATES.name}),
+    language="es",
+)
+SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, NIB_UPDATES, SPANISH_BOOK_UPDATES)
 EXAMPLE_COMMITS = "https://github.com/israeldi/flamingo-api-examples/commits/main/"
 PRODUCT_FEED_LINKS = (
     ("ChartReceipt example updates", EXAMPLE_COMMITS + "chartreceipt.atom", "Atom"),
@@ -290,6 +306,11 @@ GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN = (
     "&utm_campaign=portfolio_subscription_catalog"
 )
 FOLLOW_LINKS = {
+    SPANISH_BOOK_UPDATES: (
+        ("Leer la muestra gratuita", SPANISH_BOOK_SITE + "samples/es/"),
+        ("Abrir la guía para grupos de lectura", SPANISH_BOOK_SITE + "guides/es/"),
+        ("Ver la edición Kindle en español", SPANISH_BOOK_SITE + "editions/es/"),
+    ),
     PRODUCT_UPDATES: (
         ("Browse digital downloads on Gumroad", GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN),
         ("Join the Gumroad email list", GUMROAD_SUBSCRIBE),
@@ -325,6 +346,28 @@ class Entry:
     views_observed_at: datetime | None = None
     walkthrough_action: tuple[str, str] | None = None
     embedded_video_id: str | None = None
+    language: str = ""
+
+
+def spanish_book_entry(item):
+    return item.source == PORTFOLIO_UPDATES and (
+        item.url == SPANISH_READING_PLAN
+        or (
+            item.url.startswith(SPANISH_BOOK_ROOT)
+            and item.language.split("-", 1)[0].casefold() == "es"
+            and not {".", ".."}.intersection(unquote(urlsplit(item.url).path).split("/"))
+        )
+    )
+
+
+# Keep the evergreen reading-plan announcement once it leaves the primary feed's recent entries.
+SPANISH_READING_PLAN_ENTRY = Entry(
+    PORTFOLIO_UPDATES, SPANISH_READING_PLAN, SPANISH_READING_PLAN, "Siete días con Eclesiastés",
+    datetime(2026, 12, 15, 12, 50, 2, tzinfo=timezone.utc),
+    datetime(2026, 12, 15, 12, 50, 2, tzinfo=timezone.utc),
+    "Elige una fecha y descarga siete lecturas para tu calendario. Cada día incluye una pregunta y un enlace a la lectura gratuita.",
+    language="es",
+)
 
 
 def atom(name):
@@ -575,7 +618,7 @@ def parse(source, document):
                 raise ValueError("Invalid product video publication dates")
             action = product_video_action(source, video)
         entries.append(Entry(source, identifier, url, title, updated, published, summary, views, observed,
-                             walkthrough_action=action))
+                             walkthrough_action=action, language=node.get(XML_LANG, "")))
     if not entries and source not in PRODUCT_VIDEO_SOURCES:
         raise ValueError("The source feed returned no entries")
     return entries
@@ -926,7 +969,7 @@ def entry_referral(item, subscription):
     referral = None
     if subscription in (ALL_UPDATES, PRODUCT_UPDATES, NIB_UPDATES):
         referral = item.walkthrough_action or PRODUCT_REFERRALS.get(item.source.name)
-    if subscription == ECHOES_UPDATES:
+    if subscription in (ECHOES_UPDATES, SPANISH_BOOK_UPDATES):
         referral = item.walkthrough_action
     if subscription in (ALL_UPDATES, LEARNING_UPDATES) and referral is None:
         referral = learning_referral(item)
@@ -953,6 +996,8 @@ def atom_document(entries, subscription):
     ET.register_namespace("", ATOM)
     ET.register_namespace("views", OBSERVATIONS)
     feed = ET.Element(atom("feed"))
+    if subscription.language != "en":
+        feed.set(XML_LANG, subscription.language)
     ET.SubElement(feed, atom("title")).text = subscription.title
     ET.SubElement(feed, atom("subtitle")).text = subscription.description
     address = BASE + subscription.path
@@ -999,7 +1044,7 @@ def rss_document(entries, subscription):
     ET.SubElement(channel, "title").text = subscription.title
     ET.SubElement(channel, "link").text = BASE + subscription.landing
     ET.SubElement(channel, "description").text = subscription.description
-    ET.SubElement(channel, "language").text = "en"
+    ET.SubElement(channel, "language").text = subscription.language
     latest = max(item.updated for item in entries)
     ET.SubElement(channel, "lastBuildDate").text = format_datetime(latest.astimezone(timezone.utc), usegmt=True)
     ET.SubElement(channel, atom("link"), rel="self", href=BASE + rss_path(subscription), type="application/rss+xml")
@@ -1029,13 +1074,16 @@ def subscription_list():
     return ET.tostring(outline, encoding="utf-8", xml_declaration=True)
 
 
-def feed_link(address, label, kind):
+def feed_link(address, label, kind, *, language="en"):
+    copy_label = f"Copiar el enlace {kind} de {label}" if language == "es" else f"Copy {label} {kind} feed URL"
+    copy_text = "Copiar enlace" if language == "es" else "Copy URL"
     return (f'<span class="feed-link"><a href="{escape(address)}">{escape(label)} ({kind})</a>'
-            f' <button class="feed-copy" type="button" aria-label="Copy {escape(label)} {kind} feed URL" hidden>Copy URL</button></span>')
+            f' <button class="feed-copy" type="button" aria-label="{escape(copy_label)}" hidden>{copy_text}</button></span>')
 
 
 def html_document(entries, subscription, *, echoes_retained=False, releases_retained=False,
                   product_videos_retained=False):
+    spanish = subscription == SPANISH_BOOK_UPDATES
     groups = []
     for source in (*SOURCES, LESSONS, PRACTICE_LESSONS, QUOTE_REVISIONS):
         rows = []
@@ -1044,13 +1092,15 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
             summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
             referral = learning_referral(item) if subscription == LEARNING_UPDATES else item.walkthrough_action
             next_step = referral_link(*referral) if referral else ""
-            rows.append(f'<li><time datetime="{day}">{day:%b %d, %Y}</time> '
+            displayed_date = f"{day.day:02d}/{day.month:02d}/{day.year}" if spanish else f"{day:%b %d, %Y}"
+            rows.append(f'<li><time datetime="{day}">{displayed_date}</time> '
                         f'<a href="{escape(item.url)}">{escape(item.title)}</a>{summary}{next_step}</li>')
         if rows:
             referral = ""
             if subscription in (PRODUCT_UPDATES, NIB_UPDATES) and source.name in PRODUCT_REFERRALS:
                 referral = referral_link(*PRODUCT_REFERRALS[source.name])
-            groups.append(f"<section><h2>{escape(source.name)}</h2>{referral}<ul>{''.join(rows)}</ul></section>")
+            heading = "Novedades del libro" if spanish else source.name
+            groups.append(f"<section><h2>{escape(heading)}</h2>{referral}<ul>{''.join(rows)}</ul></section>")
     address = BASE + subscription.landing
     echoes_notice = ('<p role="status">Showing previously published Echoes videos while the YouTube feed is temporarily unavailable.</p>'
                      if echoes_retained and subscription in (ALL_UPDATES, ECHOES_UPDATES) else "")
@@ -1080,13 +1130,15 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
     for feed in SUBSCRIPTIONS:
         current = ' aria-current="page"' if feed == subscription else ""
         collections.append(f'<a href="{BASE}{feed.landing}"{current}>{escape(feed.label)}</a>')
-    feeds = [feed_link(BASE + feed.path, feed.label, "Atom") for feed in available]
+    if spanish:
+        collections = [f'<a lang="en" href="{BASE}">All portfolio updates</a>']
+    feeds = [feed_link(BASE + feed.path, feed.label, "Atom", language=subscription.language) for feed in available]
     rss_options = ""
     if subscription == ALL_UPDATES:
         rss_links = "\n".join(feed_link(BASE + rss_path(feed), feed.label, "RSS") for feed in available)
         rss_options = f'<details><summary>RSS feed addresses</summary><nav aria-label="RSS feeds">{rss_links}</nav></details>'
     else:
-        feeds.append(feed_link(BASE + rss_path(subscription), subscription.label, "RSS"))
+        feeds.append(feed_link(BASE + rss_path(subscription), subscription.label, "RSS", language=subscription.language))
     if subscription in (ALL_UPDATES, LEARNING_UPDATES):
         feeds.extend(feed_link(url, label, kind) for label, url, kind in LEARNING_FEED_LINKS)
     individual_product_feeds = ""
@@ -1112,11 +1164,23 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
     feed_links = "\n".join(feeds)
     routes = ((
         (label, GUMROAD_PROFILE if url == GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN else url)
-        for links in FOLLOW_LINKS.values() for label, url in links
+        for topic, links in FOLLOW_LINKS.items() if topic != SPANISH_BOOK_UPDATES for label, url in links
     ) if subscription == ALL_UPDATES else FOLLOW_LINKS[subscription])
     platform_links = "\n".join(f'<a href="{escape(url)}">{escape(label)}</a>' for label, url in routes)
+    source_links = (
+        f'<a href="{SPANISH_READING_PLAN}">Siete días con Eclesiastés</a>\n'
+        f'<a href="{SPANISH_BOOK_SITE}editions/es/">Edición en español</a>'
+        if spanish else
+        f'<a href="{PORTFOLIO}/products/">Products and free resources</a>\n'
+        f'<a href="{PORTFOLIO}/echoes-of-eden/">Echoes of Eden</a>'
+    )
+    source_label = "Recursos del libro" if spanish else "Source sites"
+    collections_label = "Colecciones" if spanish else "Collections"
+    feeds_label = "Suscribirse en un lector de noticias" if spanish else "Subscribe in a feed reader"
+    platform_label = "Seguir leyendo" if spanish else "Follow on other platforms"
+    author_image_label = "Retrato de Israel Diego" if spanish else "Portrait of Israel Diego"
     return f"""<!doctype html>
-<html lang="en">
+<html lang="{subscription.language}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
@@ -1128,7 +1192,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
 <meta property="og:description" content="{description}">
 <meta property="og:url" content="{address}">
 <meta property="og:image" content="{SHARE_IMAGE}">
-<meta property="og:image:alt" content="Portrait of Israel Diego">
+<meta property="og:image:alt" content="{author_image_label}">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="{title}">
 <meta name="twitter:description" content="{description}">
@@ -1153,9 +1217,8 @@ a {{ text-underline-offset: .15em; }}
 #feed-status:empty {{ display: none; }}
 </style>
 <main>
-<nav aria-label="Source sites">
-<a href="{PORTFOLIO}/products/">Products and free resources</a>
-<a href="{PORTFOLIO}/echoes-of-eden/">Echoes of Eden</a>
+<nav aria-label="{source_label}">
+{source_links}
 </nav>
 <h1>{title}</h1>
 <p>{description}</p>
@@ -1163,10 +1226,10 @@ a {{ text-underline-offset: .15em; }}
 {echoes_notice}
 {release_notice}
 {video_notice}
-<nav aria-label="Collections">
+<nav aria-label="{collections_label}">
 {collection_links}
 </nav>
-<nav aria-label="Subscribe in a feed reader">
+<nav aria-label="{feeds_label}">
 {feed_links}
 </nav>
 {rss_options}
@@ -1174,7 +1237,7 @@ a {{ text-underline-offset: .15em; }}
 {subscription_bundle}
 {offers_subscription}
 <p id="feed-status" role="status" aria-live="polite"></p>
-<nav class="platform-links" aria-label="Follow on other platforms">
+<nav class="platform-links" aria-label="{platform_label}">
 {platform_links}
 </nav>
 {''.join(groups)}
@@ -1265,10 +1328,16 @@ def main():
     }
     pages = {}
     for subscription in SUBSCRIPTIONS:
-        selected = [item for item in ordered if item.source.name in subscription.sources
-                    or (subscription == LEARNING_UPDATES and item.identifier == MONTE_CARLO)
-                    or (subscription == PRODUCT_UPDATES and item.source.name == "Portfolio"
-                        and item.url in PRODUCT_EXAMPLE_ACTIONS)]
+        if subscription == SPANISH_BOOK_UPDATES:
+            selected = [item for item in ordered if spanish_book_entry(item)]
+            if not any(item.identifier == SPANISH_READING_PLAN for item in selected):
+                selected.append(confirm_product_action(SPANISH_READING_PLAN_ENTRY))
+                selected.sort(key=lambda item: (item.published, item.identifier), reverse=True)
+        else:
+            selected = [item for item in ordered if item.source.name in subscription.sources
+                        or (subscription == LEARNING_UPDATES and item.identifier == MONTE_CARLO)
+                        or (subscription == PRODUCT_UPDATES and item.source.name == "Portfolio"
+                            and item.url in PRODUCT_EXAMPLE_ACTIONS)]
         if not selected:
             raise SystemExit(f"{subscription.title} would publish an empty feed")
         documents[output / subscription.path] = atom_document(selected, subscription)
