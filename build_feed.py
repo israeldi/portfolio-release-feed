@@ -145,6 +145,12 @@ def runnable_lessons():
             "2026-12-15T03:57:08Z",
             "Compare both models with group-based validation and evaluate the selected model on held-out rigs.",
         ),
+        (
+            LESSONS.identity + "1a57e70e4f755532620b3f61cd9182d5",
+            "Realized volatility from fictional price paths",
+            "2026-12-15T04:10:00Z",
+            "Run a Python example comparing realized volatility at 15-, 30-, and 60-minute sampling intervals.",
+        ),
     ):
         published = timestamp(date)
         yield Entry(LESSONS, url, url, title, published, published, summary)
