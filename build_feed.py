@@ -29,6 +29,10 @@ OBSERVATIONS = "https://israeldi.github.io/portfolio-release-feed/public-observa
 CHANNEL = "UCNtOMGF2JZCi3nDs-1kBV2A"
 CHANNEL_URL = "https://www.youtube.com/channel/" + CHANNEL
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
+YOUTUBE_EMBED = re.compile(r"https://www\.youtube(?:-nocookie)?\.com/embed/([A-Za-z0-9_-]{11})(?:\?[^#]*)?")
+ECHOES_ROOT = PORTFOLIO + "/echoes-of-eden/"
+ECHOES_GUIDE_URL = re.compile(re.escape(ECHOES_ROOT) + r"[a-z0-9-]+/\Z")
+ECHOES_GUIDE_LABEL = "Read the companion guide"
 PRODUCT_VIDEO_START = datetime(2026, 12, 15, 9, 35, tzinfo=timezone.utc)
 NIB_ID = 6829138641
 NIB_NAME = "Nib’s Little Kitchen"
@@ -112,6 +116,7 @@ RECONCILE = github_source("Reconcile", "reconcile-csv-review-trial", "1485894273
 DEVELOPER_VIDEOS = youtube_source("Israel Diego on YouTube", "UCF06v0iKMuxwjg2IE6SiNqQ")
 RECONCILE_VIDEOS = youtube_source("Reconcile CSV Review on YouTube", "UCJlmEgZ97DD0qKu9ze6CS0w")
 PRODUCT_VIDEO_SOURCES = (DEVELOPER_VIDEOS, RECONCILE_VIDEOS)
+ECHOES_GUIDE_SITEMAP = Source("Echoes of Eden guides", ECHOES_ROOT + "video-sitemap.xml", ECHOES_ROOT)
 PRODUCT_VIDEO_ARCHIVE = {
     DEVELOPER_VIDEOS: frozenset({
         "9cIiwEyw29U", "TltfrMKLZdE", "xkY62DZufsA", "LVkE8rdyYDA", "fNOiFI0AqOQ", "2sWUEiwyWHw",
@@ -277,6 +282,8 @@ FOLLOW_LINKS = {
     ECHOES_UPDATES: (
         ("Echoes of Eden on YouTube", CHANNEL_URL),
         ("Echoes of Eden on Spotify", "https://open.spotify.com/show/1YejlUOoDaJ6uZk5ePK5Zy"),
+        ("Browse the full-length videos and reading guides", ECHOES_ROOT + "video-directory/"),
+        ("Find Spotify episodes by Scripture passage", ECHOES_ROOT + "spotify-episode-directory/"),
     ),
     NIB_UPDATES: (("Official Nib gameplay and parent support", NIB_SUPPORT),),
     LEARNING_UPDATES: (
@@ -604,7 +611,13 @@ def retained_echoes(source, document):
                 values = view_observation(observation.text, timestamp(observation.get("observed-at", "")), published)
             except ValueError:
                 pass
-        entries.append(Entry(source, identifier, url, title, updated, published, "", *values))
+        guides = {link.get("href", "") for link in node.findall(atom("link"))
+                  if link.get("rel") == "related" and link.get("title") == ECHOES_GUIDE_LABEL
+                  and link.get("type") == "text/html"}
+        guide = next(iter(guides)) if len(guides) == 1 else ""
+        action = (guide, ECHOES_GUIDE_LABEL) if ECHOES_GUIDE_URL.fullmatch(guide) else None
+        entries.append(Entry(source, identifier, url, title, updated, published, "", *values,
+                             walkthrough_action=action))
     return entries
 
 
@@ -760,9 +773,50 @@ def parse_walkthroughs(source, document):
         summary = clip(video.findtext(f"{{{VIDEO}}}description", ""), 380)
         published = timestamp(video.findtext(f"{{{VIDEO}}}publication_date", ""))
         player = video.findtext(f"{{{VIDEO}}}player_loc", "")
-        match = re.fullmatch(r"https://www\.youtube(?:-nocookie)?\.com/embed/([A-Za-z0-9_-]{11})(?:\?[^#]*)?", player)
+        match = YOUTUBE_EMBED.fullmatch(player)
         represented = match.group(1) if match else SELF_HOSTED_VIDEO_COMPANIONS.get(url)
         yield Entry(source, url, url, title, published, published, summary, embedded_video_id=represented)
+
+
+def parse_echoes_guide_links(document):
+    sitemap = ET.fromstring(document)
+    if sitemap.tag != f"{{{SITEMAP}}}urlset":
+        raise ValueError("Invalid Echoes video sitemap")
+    by_video = {}
+    by_guide = {}
+    for node in sitemap.findall(f"{{{SITEMAP}}}url"):
+        url = node.findtext(f"{{{SITEMAP}}}loc", "")
+        videos = node.findall(f"{{{VIDEO}}}video")
+        if not ECHOES_GUIDE_URL.fullmatch(url) or len(videos) != 1:
+            continue
+        player = videos[0].findtext(f"{{{VIDEO}}}player_loc", "")
+        match = YOUTUBE_EMBED.fullmatch(player)
+        if match:
+            identifier = f"yt:video:{match.group(1)}"
+            by_video.setdefault(identifier, set()).add(url)
+            by_guide.setdefault(url, set()).add(identifier)
+    return {identifier: (url, ECHOES_GUIDE_LABEL) for identifier, urls in by_video.items()
+            if len(urls) == 1 for url in urls if len(by_guide[url]) == 1}
+
+
+def collect_echoes_guide_links(source, get):
+    try:
+        return parse_echoes_guide_links(get(ECHOES_GUIDE_SITEMAP))
+    except HTTPError as error:
+        if error.code in (404, 410):
+            return {}
+        print(f"Echoes companion guides: source unavailable ({error})")
+    except (OSError, ValueError, ET.ParseError) as error:
+        print(f"Echoes companion guides: source unavailable ({error})")
+
+    prior = BASE + ECHOES_UPDATES.path
+    try:
+        return {item.identifier: item.walkthrough_action
+                for item in retained_echoes(source, get(Source(source.name, prior, prior)))
+                if item.walkthrough_action}
+    except (OSError, ValueError, ET.ParseError) as error:
+        print(f"Echoes companion guides: no verified prior links ({error})")
+        return {}
 
 
 class WalkthroughAction(HTMLParser):
@@ -847,6 +901,8 @@ def entry_referral(item, subscription):
     referral = None
     if subscription in (ALL_UPDATES, PRODUCT_UPDATES, NIB_UPDATES):
         referral = item.walkthrough_action or PRODUCT_REFERRALS.get(item.source.name)
+    if subscription == ECHOES_UPDATES:
+        referral = item.walkthrough_action
     if subscription in (ALL_UPDATES, LEARNING_UPDATES) and referral is None:
         referral = learning_referral(item)
     return referral
@@ -865,6 +921,9 @@ def add_collection_related_links(parent, subscription):
     if subscription == NIB_UPDATES:
         ET.SubElement(parent, atom("link"), rel="related", href=NIB_PHONE_PREVIEW,
                       title=NIB_PHONE_PREVIEW_LABEL, type="text/html")
+    if subscription == ECHOES_UPDATES:
+        for label, url in FOLLOW_LINKS[ECHOES_UPDATES]:
+            ET.SubElement(parent, atom("link"), rel="related", href=url, title=label, type="text/html")
 
 
 def atom_document(entries, subscription):
@@ -1122,6 +1181,9 @@ def main():
     for source in SOURCES:
         try:
             parsed, retained = collect(source, parsers[source.format])
+            if source.identity == CHANNEL_URL:
+                guides = collect_echoes_guide_links(source, fetch)
+                parsed = [replace(item, walkthrough_action=guides.get(item.identifier)) for item in parsed]
             if retained:
                 echoes_retained |= source.identity == CHANNEL_URL
                 releases_retained |= source.format == "github"
