@@ -436,6 +436,7 @@ FOLLOW_LINKS = {
         ("Try the free Reconcile invoice example", PRODUCT_REFERRALS["Reconcile"][0]),
         ("Download sample Access export files",
          "https://github.com/israeldi/flamingo-api-examples/tree/main/access-export-formats"),
+        ("Watch the Reconcile spreadsheet tutorials", "https://www.youtube.com/playlist?list=PLYsdMVpLCJyg"),
         ("Watch the Excel and PowerPoint verification playlist", "https://www.youtube.com/playlist?list=PLHpNZnemhrbQ"),
     ),
     R_UPDATES: (
