@@ -170,6 +170,7 @@ LEARNING_UPDATES = Subscription(
     frozenset({LESSONS.name, PRACTICE_LESSONS.name, "R tutorials"}),
 )
 SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES)
+QUANT_LAB_FEED = ("Quant Lab interactive notes", PORTFOLIO + "/quantlab/feed.xml")
 FOLLOW_LINKS = {
     PRODUCT_UPDATES: (
         ("Follow digital downloads on Gumroad", "https://diego612.gumroad.com/"),
@@ -573,6 +574,9 @@ def atom_document(entries, subscription):
     if subscription == PRODUCT_UPDATES:
         for label, url in FOLLOW_LINKS[PRODUCT_UPDATES]:
             ET.SubElement(feed, atom("link"), rel="related", href=url, title=label, type="text/html")
+    if subscription == LEARNING_UPDATES:
+        label, url = QUANT_LAB_FEED
+        ET.SubElement(feed, atom("link"), rel="related", href=url, title=label, type="application/atom+xml")
     for item in entries:
         entry = ET.SubElement(feed, atom("entry"))
         ET.SubElement(entry, atom("id")).text = item.identifier
@@ -647,6 +651,9 @@ def html_document(entries, subscription, *, echoes_retained=False):
         current = ' aria-current="page"' if feed == subscription else ""
         collections.append(f'<a href="{BASE}{feed.landing}"{current}>{escape(feed.label)}</a>')
     feeds = [feed_link(BASE + feed.path, feed.label, "Atom") for feed in available]
+    if subscription in (ALL_UPDATES, LEARNING_UPDATES):
+        label, url = QUANT_LAB_FEED
+        feeds.append(feed_link(url, label, "Atom"))
     subscription_bundle = ""
     if subscription == ALL_UPDATES:
         feeds.append(feed_link(PORTFOLIO + "/r-tutorials/feed.xml", "Full-text R tutorials", "RSS"))
