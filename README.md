@@ -30,6 +30,8 @@ updates in [Atom](https://israeldi.github.io/portfolio-release-feed/fullness.xml
 Kindle sample and group guide. Public reading pages enter when the owned Echoes sitemap attributes the excerpt
 to the book and its author.
 
+Families and classrooms can follow the free Nib restaurant order activity through the Nib subscription.
+
 Los lectores de **El libro de la plenitud** pueden seguir [las novedades en español](https://israeldi.github.io/portfolio-release-feed/plenitud/) en [Atom](https://israeldi.github.io/portfolio-release-feed/plenitud.xml) o [RSS](https://israeldi.github.io/portfolio-release-feed/plenitud-rss.xml). This collection uses Spanish book announcements from the public portfolio feed and retains the original reading-plan announcement. To syndicate a new announcement, publish its first-party book URL with an explicit Spanish language on the source Atom entry.
 
 Follow [Quantitative finance lessons](https://israeldi.github.io/portfolio-release-feed/finance/) in [Atom](https://israeldi.github.io/portfolio-release-feed/finance.xml) or [RSS](https://israeldi.github.io/portfolio-release-feed/finance-rss.xml). It includes the Bookdown portfolio rebalancing worksheet, its revision feed, and worked volatility and time-series examples. New Quant Lab notes can join this collection when the original Atom entry carries the `quantitative-finance` category and links to its canonical note.

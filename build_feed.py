@@ -52,6 +52,8 @@ PRODUCT_VIDEO_START = datetime(2026, 12, 15, 9, 35, tzinfo=timezone.utc)
 NIB_ID = 6829138641
 NIB_NAME = "Nib’s Little Kitchen"
 NIB_SUPPORT = PORTFOLIO + "/nibs-little-kitchen-support/"
+NIB_ORDERS_ACTIVITY = NIB_SUPPORT + "activities/pretend-orders/"
+NIB_PRINTABLE_MENU = NIB_SUPPORT + "printable-menu.html"
 NIB_PHONE_PREVIEW = NIB_SUPPORT + "phone-preview.html"
 NIB_PHONE_PREVIEW_LABEL = "Watch the phone-size gameplay preview"
 SITEMAP = "http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -147,6 +149,11 @@ RECONCILE_VIDEOS = youtube_source("Reconcile CSV Review on YouTube", "UCJlmEgZ97
 PRODUCT_VIDEO_SOURCES = (DEVELOPER_VIDEOS, RECONCILE_VIDEOS)
 ECHOES_GUIDE_SITEMAP = Source("Echoes of Eden guides", ECHOES_ROOT + "video-sitemap.xml", ECHOES_ROOT)
 BOOK_READINGS = Source("Readings from The Book of Fullness", ECHOES_GUIDE_SITEMAP.url, ECHOES_ROOT)
+NIB_ACTIVITIES = Source(
+    "Nib’s family activities",
+    "https://github.com/israeldi/nibs-little-kitchen-support/commits/main/activities/pretend-orders.atom",
+    "tag:github.com,2008:/israeldi/nibs-little-kitchen-support/commits/main/activities/pretend-orders",
+)
 PRODUCT_VIDEO_ARCHIVE = {
     DEVELOPER_VIDEOS: frozenset({
         "9cIiwEyw29U", "TltfrMKLZdE", "xkY62DZufsA", "LVkE8rdyYDA", "fNOiFI0AqOQ", "2sWUEiwyWHw",
@@ -286,7 +293,7 @@ class Subscription:
 
 ALL_UPDATES = Subscription(
     "feed.xml", "", "All updates", TITLE, DESCRIPTION,
-    frozenset(source.name for source in SOURCES) | {LESSONS.name, PRACTICE_LESSONS.name, QUOTE_REVISIONS.name},
+    frozenset(source.name for source in SOURCES) | {LESSONS.name, PRACTICE_LESSONS.name, QUOTE_REVISIONS.name, NIB_ACTIVITIES.name},
 )
 PRODUCT_EXAMPLE_ACTIONS = {
     PORTFOLIO + "/kerf-keep/offcut-fit-challenge/": PORTFOLIO + "/kerf-keep/downloads/starter-pack/#files",
@@ -373,10 +380,10 @@ FINANCE_UPDATES = Subscription(
 NIB_UPDATES = Subscription(
     "nib.xml",
     "nib/",
-    "Nib App Store updates",
-    f"{NIB_NAME} App Store updates",
-    "Follow the latest US App Store release for Nib’s Little Kitchen on iPhone and iPad.",
-    frozenset({NIB_NAME}),
+    "Nib app updates and family activities",
+    f"{NIB_NAME} app updates and family activities",
+    "Follow the latest US App Store release and free activities for families and classrooms.",
+    frozenset({NIB_NAME, NIB_ACTIVITIES.name}),
 )
 BOOK_UPDATES = Subscription(
     "fullness.xml",
@@ -434,6 +441,7 @@ RELATED_FEED_LINKS = {
         *LEARNING_FEED_LINKS,
     ),
     R_UPDATES: (("Full-text R tutorials", R_TUTORIALS_FEED_URL, "RSS"),),
+    NIB_UPDATES: (("Follow changes to the pretend restaurant activity", NIB_ACTIVITIES.url, "Atom"),),
     BOOK_UPDATES: (("Novedades en español", BASE + SPANISH_BOOK_UPDATES.path, "Atom"),),
     FINANCE_UPDATES: (
         ("Quant Lab interactive notes", QUANT_NOTE_FEED, "Atom"),
@@ -490,7 +498,10 @@ FOLLOW_LINKS = {
     ),
     PYTHON_UPDATES: (("Browse more free Python exercises",
                       PORTFOLIO + "/practice/python-data-science-exercises/#what-you-do-in-the-free-exercise"),),
-    NIB_UPDATES: (("Official Nib gameplay and parent support", NIB_SUPPORT),),
+    NIB_UPDATES: (
+        ("Official Nib gameplay and parent support", NIB_SUPPORT),
+        ("Download Nib’s printable restaurant menu", NIB_PRINTABLE_MENU),
+    ),
     LEARNING_UPDATES: (
         ("Python and SQL newsletter on LinkedIn",
          "https://www.linkedin.com/newsletters/python-and-sql-practice-notes-7535889081625624576/"),
@@ -1426,7 +1437,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
                   product_videos_retained=False):
     spanish = subscription == SPANISH_BOOK_UPDATES
     groups = []
-    for source in (*SOURCES, LESSONS, PRACTICE_LESSONS, QUOTE_REVISIONS, BOOK_READINGS):
+    for source in (*SOURCES, LESSONS, PRACTICE_LESSONS, QUOTE_REVISIONS, BOOK_READINGS, NIB_ACTIVITIES):
         rows = []
         for item in (item for item in entries if item.source == source):
             day = item.published.date()
@@ -1485,7 +1496,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
         feeds.append(feed_link(BASE + rss_path(subscription), subscription.label, "RSS", language=subscription.language))
     extra_feeds = LEARNING_FEED_LINKS if subscription == ALL_UPDATES else (
         RELATED_FEED_LINKS.get(subscription, ())
-        if subscription in (OFFICE_UPDATES, LEARNING_UPDATES, R_UPDATES, FINANCE_UPDATES, BOOK_UPDATES) else ()
+        if subscription in (OFFICE_UPDATES, LEARNING_UPDATES, R_UPDATES, FINANCE_UPDATES, NIB_UPDATES, BOOK_UPDATES) else ()
     )
     feeds.extend(feed_link(url, label, kind) for label, url, kind in extra_feeds)
     individual_product_feeds = ""
@@ -1609,6 +1620,16 @@ def sitemap_document(freshness):
 
 def main():
     entries = {item.identifier: item for item in (*runnable_lessons(), *applied_examples())}
+    activity_published = timestamp("2026-12-15T15:06:18Z")
+    activity_updated = github_revision_updated(
+        NIB_ACTIVITIES, "nibs-little-kitchen-support", NIB_UPDATES, NIB_ORDERS_ACTIVITY, activity_published,
+    )
+    entries[NIB_ORDERS_ACTIVITY] = Entry(
+        NIB_ACTIVITIES, NIB_ORDERS_ACTIVITY, NIB_ORDERS_ACTIVITY, "Take a pretend restaurant order with Nib",
+        activity_updated, activity_published,
+        "Take turns ordering and repeating two foods. Play aloud or use the free printable order cards.",
+        walkthrough_action=(NIB_PRINTABLE_MENU, "Open the matching printable restaurant menu"),
+    )
     published = timestamp("2026-12-15T13:52:42Z")
     updated = github_revision_updated(
         PORTFOLIO_REBALANCING_REVISIONS, "bookdown", FINANCE_UPDATES, PORTFOLIO_REBALANCING, published,
