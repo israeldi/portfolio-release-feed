@@ -161,6 +161,9 @@ PRODUCT_VIDEO_ACTIONS = {
     "akLxC-i4TdI": (RECONCILE_BROWSER + "/walkthrough/", "Work through the fictional spreadsheet example"),
 }
 
+QUANT_NOTE_FEED = PORTFOLIO + "/quantlab/feed.xml"
+QUANT_NOTES = Source("Quant Lab finance notes", QUANT_NOTE_FEED, QUANT_NOTE_FEED)
+QUANT_VOLATILITY_NOTE = PORTFOLIO + "/quantlab/notes/realized-volatility-and-sampling/"
 FERMI_FEED_URL = PORTFOLIO + "/quantlab/fermi/feed.xml"
 FERMI_EXAMPLES = Source("Fermi worked examples", FERMI_FEED_URL, FERMI_FEED_URL)
 
@@ -170,6 +173,7 @@ MONTHSTACK = Source("Monthstack", MONTHSTACK_UPDATES, MONTHSTACK_UPDATES)
 
 SOURCES = (
     FERMI_EXAMPLES,
+    QUANT_NOTES,
     MONTHSTACK,
     PORTFOLIO_UPDATES,
     youtube_source("Echoes of Eden", CHANNEL),
@@ -201,6 +205,13 @@ TIME_SERIES_LABEL_GAP = PORTFOLIO + "/quantlab/label-gap/"
 PYTHON_INVOICE_REFERENCES = "https://www.kaggle.com/code/israeldiegoguerra/keep-leading-zeros-in-invoice-references"
 PYTHON_LESSON_IDS = {PYTHON_CSV_RECORDS, PYTHON_PANDAS_PIVOT, PYTHON_REALIZED_VOLATILITY, PYTHON_INVOICE_REFERENCES}
 MONTE_CARLO = PORTFOLIO + "/projects/monte-carlo-bookdown-guide/"
+PORTFOLIO_REBALANCING = PORTFOLIO + "/bookdown/lessons/portfolio-rebalancing/"
+PORTFOLIO_REBALANCING_REVISIONS = Source(
+    "Portfolio rebalancing worksheet revisions",
+    "https://github.com/israeldi/bookdown/commits/master/lessons/portfolio-rebalancing.atom",
+    "tag:github.com,2008:/israeldi/bookdown/commits/master/lessons/portfolio-rebalancing",
+)
+FINANCE_LESSON_IDS = frozenset({MONTE_CARLO, PORTFOLIO_REBALANCING, PYTHON_REALIZED_VOLATILITY, TIME_SERIES_LABEL_GAP})
 WEALTH_EXERCISE = "https://github.com/israeldi/israeldi/tree/main/wealth-budget-check"
 WEALTH_REVISIONS = Source(
     "Wealth budget exercise revisions",
@@ -235,6 +246,8 @@ LEARNING_REFERRALS = {
         "Try the interview exercises and explore the full preparation pack",
     ),
     MONTE_CARLO: QUANT_FINANCE,
+    PORTFOLIO_REBALANCING: QUANT_FINANCE,
+    QUANT_VOLATILITY_NOTE: QUANT_FINANCE,
     WEALTH_EXERCISE: (
         PORTFOLIO + "/ultimate-wealth-building-blueprint/",
         "Read the companion worked budget and explore the Wealth-Building Blueprint",
@@ -295,7 +308,7 @@ LEARNING_UPDATES = Subscription(
     "Free learning",
     "Free Python, R, SQL, and web publishing lessons from Israel Diego",
     "Free worked lessons in Python, R, SQL, quantitative finance, and publishing with GitHub Pages.",
-    frozenset({LESSONS.name, PRACTICE_LESSONS.name, "R tutorials", FERMI_EXAMPLES.name, WEB_KIT.name}),
+    frozenset({LESSONS.name, PRACTICE_LESSONS.name, "R tutorials", FERMI_EXAMPLES.name, WEB_KIT.name, QUANT_NOTES.name}),
 )
 PYTHON_UPDATES = Subscription(
     "python.xml",
@@ -304,6 +317,14 @@ PYTHON_UPDATES = Subscription(
     "Free Python practice notes by Israel Diego",
     "English-language Python exercises with worked examples and fictional data.",
     frozenset({LESSONS.name}),
+)
+FINANCE_UPDATES = Subscription(
+    "finance.xml",
+    "finance/",
+    "Quantitative finance lessons",
+    "Free quantitative finance lessons from Israel Diego",
+    "Try free lessons on portfolio simulation, rebalancing, realized volatility, and time-series validation.",
+    frozenset({QUANT_NOTES.name}),
 )
 NIB_UPDATES = Subscription(
     "nib.xml",
@@ -323,7 +344,8 @@ SPANISH_BOOK_UPDATES = Subscription(
     language="es",
 )
 SUBSCRIPTIONS = (
-    ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES, NIB_UPDATES, SPANISH_BOOK_UPDATES,
+    ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES,
+    FINANCE_UPDATES, NIB_UPDATES, SPANISH_BOOK_UPDATES,
 )
 EXAMPLE_COMMITS = "https://github.com/israeldi/flamingo-api-examples/commits/main/"
 PRODUCT_FEED_LINKS = (
@@ -346,7 +368,15 @@ LEARNING_FEED_LINKS = (
 )
 RELATED_FEED_LINKS = {
     PRODUCT_UPDATES: PRODUCT_FEED_LINKS,
-    LEARNING_UPDATES: (("Python practice notes", BASE + PYTHON_UPDATES.path, "Atom"), *LEARNING_FEED_LINKS),
+    LEARNING_UPDATES: (
+        ("Python practice notes", BASE + PYTHON_UPDATES.path, "Atom"),
+        ("Quantitative finance lessons", BASE + FINANCE_UPDATES.path, "Atom"),
+        *LEARNING_FEED_LINKS,
+    ),
+    FINANCE_UPDATES: (
+        ("Quant Lab interactive notes", QUANT_NOTE_FEED, "Atom"),
+        ("Portfolio rebalancing worksheet updates", PORTFOLIO_REBALANCING_REVISIONS.url, "Atom"),
+    ),
 }
 GUMROAD_PROFILE = "https://diego612.gumroad.com/"
 GUMROAD_SUBSCRIBE = GUMROAD_PROFILE + "subscribe"
@@ -356,6 +386,10 @@ GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN = (
     "&utm_campaign=portfolio_subscription_catalog"
 )
 FOLLOW_LINKS = {
+    FINANCE_UPDATES: (
+        ("Browse Quant Lab workshops and notebooks", PORTFOLIO + "/quantlab/"),
+        ("Try the free realized volatility exercise", QUANT_FINANCE[0]),
+    ),
     SPANISH_BOOK_UPDATES: (
         ("Leer la muestra gratuita", SPANISH_BOOK_SITE + "samples/es/"),
         ("Abrir la guía para grupos de lectura", SPANISH_BOOK_SITE + "guides/es/"),
@@ -619,6 +653,8 @@ def valid_entry(source, entry, identifier, url):
             and re.fullmatch(r"/[a-z0-9]+(?:-[a-z0-9]+)*/?", address.path) is not None
             and re.fullmatch(re.escape(MONTHSTACK_ENTRY_PREFIX) + r"[0-9]{4}:[a-z0-9]+(?:-[a-z0-9]+)*", identifier) is not None
         )
+    if source == QUANT_NOTES and not re.fullmatch(r"/quantlab/notes/[a-z0-9]+(?:-[a-z0-9]+)*/", address.path):
+        return False
     if source == FERMI_EXAMPLES and (not address.path.startswith("/quantlab/")
             or {".", ".."}.intersection(unquote(address.path).split("/"))):
         return False
@@ -671,6 +707,14 @@ def parse(source, document):
     seen = set()
     for node in feed.findall(atom("entry")):
         identifier, url = node.findtext(atom("id"), ""), link_for(node)
+        if source == QUANT_NOTES:
+            if url != QUANT_VOLATILITY_NOTE and not any(
+                category.get("term") == "quantitative-finance" for category in node.findall(atom("category"))
+            ):
+                continue
+            # Jekyll uses the note path without its canonical trailing slash as the entry ID.
+            if identifier == url.removesuffix("/"):
+                identifier = url
         title = bounded_text(node, "title", 240)
         if not title or not valid_entry(source, node, identifier, url) or identifier in seen:
             raise ValueError("Invalid or duplicate entry in the source feed")
@@ -685,7 +729,7 @@ def parse(source, document):
         published = timestamp(original) if original else updated
         if source == MONTHSTACK and (not original or not published <= updated <= captured_at):
             raise ValueError("Invalid Monthstack publication dates")
-        summary = bounded_text(node, "summary", 380) if source in (PORTFOLIO_UPDATES, FERMI_EXAMPLES, MONTHSTACK) else ""
+        summary = bounded_text(node, "summary", 380) if source in (PORTFOLIO_UPDATES, FERMI_EXAMPLES, MONTHSTACK, QUANT_NOTES) else ""
         stats = node.find(f"./{{{MEDIA}}}group/{{{MEDIA}}}community/{{{MEDIA}}}statistics") if source.identity == CHANNEL_URL else None
         views, observed = view_observation(stats.get("views") if stats is not None else None, captured_at, published)
         action = None
@@ -828,7 +872,7 @@ def retained_product_videos(source, document):
     return entries
 
 
-def collect_fermi_examples(source, get):
+def collect_optional_learning(source, get):
     try:
         return parse(source, get(source)), False
     except (OSError, TypeError, ValueError, ET.ParseError) as error:
@@ -846,6 +890,9 @@ def collect_fermi_examples(source, get):
             return [], True
         feed = ET.Element(atom("feed"))
         ET.SubElement(feed, atom("id")).text = source.identity
+        if source == QUANT_NOTES:
+            for node in retained:
+                ET.SubElement(node, atom("category"), term="quantitative-finance")
         feed.extend(retained)
         return parse(source, ET.tostring(feed)), True
     except (OSError, TypeError, ValueError, ET.ParseError) as error:
@@ -876,8 +923,8 @@ def collect_monthstack(get):
 def collect(source, parser):
     if source == MONTHSTACK:
         return collect_monthstack(fetch)
-    if source == FERMI_EXAMPLES:
-        return collect_fermi_examples(source, fetch)
+    if source in (FERMI_EXAMPLES, QUANT_NOTES):
+        return collect_optional_learning(source, fetch)
     try:
         return list(parser(source, fetch(source))), False
     except HTTPError as error:
@@ -1076,7 +1123,7 @@ def entry_referral(item, subscription):
         referral = item.walkthrough_action or PRODUCT_REFERRALS.get(item.source.name)
     if subscription in (ECHOES_UPDATES, SPANISH_BOOK_UPDATES):
         referral = item.walkthrough_action
-    if subscription in (ALL_UPDATES, LEARNING_UPDATES) and referral is None:
+    if subscription in (ALL_UPDATES, LEARNING_UPDATES, FINANCE_UPDATES) and referral is None:
         referral = learning_referral(item)
     return referral
 
@@ -1195,7 +1242,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
         for item in (item for item in entries if item.source == source):
             day = item.published.date()
             summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
-            referral = learning_referral(item) if subscription == LEARNING_UPDATES else item.walkthrough_action
+            referral = learning_referral(item) if subscription in (LEARNING_UPDATES, FINANCE_UPDATES) else item.walkthrough_action
             next_step = referral_link(*referral) if referral else ""
             displayed_date = f"{day.day:02d}/{day.month:02d}/{day.year}" if spanish else f"{day:%b %d, %Y}"
             rows.append(f'<li><time datetime="{day}">{displayed_date}</time> '
@@ -1245,7 +1292,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
     else:
         feeds.append(feed_link(BASE + rss_path(subscription), subscription.label, "RSS", language=subscription.language))
     extra_feeds = LEARNING_FEED_LINKS if subscription == ALL_UPDATES else (
-        RELATED_FEED_LINKS.get(LEARNING_UPDATES, ()) if subscription == LEARNING_UPDATES else ()
+        RELATED_FEED_LINKS.get(subscription, ()) if subscription in (LEARNING_UPDATES, FINANCE_UPDATES) else ()
     )
     feeds.extend(feed_link(url, label, kind) for label, url, kind in extra_feeds)
     individual_product_feeds = ""
@@ -1369,11 +1416,21 @@ def sitemap_document(freshness):
 
 def main():
     entries = {item.identifier: item for item in (*runnable_lessons(), *applied_examples())}
+    published = timestamp("2026-12-15T13:52:42Z")
+    updated = github_revision_updated(
+        PORTFOLIO_REBALANCING_REVISIONS, "bookdown", FINANCE_UPDATES, PORTFOLIO_REBALANCING, published,
+    )
+    entries[PORTFOLIO_REBALANCING] = Entry(
+        PRACTICE_LESSONS, PORTFOLIO_REBALANCING, PORTFOLIO_REBALANCING,
+        "What changes when you rebalance daily?", updated, published,
+        "Change four fictional daily returns and compare fixed daily weights with buy-and-hold.",
+    )
     parsers = {"atom": parse, "sitemap": parse_walkthroughs, "rss": parse_tutorials,
                "apple": parse_nib, "github": parse_github_releases}
     echoes_retained = False
     releases_retained = False
     product_videos_retained = False
+    finance_note_ids = set()
     for source in SOURCES:
         try:
             parsed, retained = collect(source, parsers[source.format])
@@ -1392,9 +1449,11 @@ def main():
                 product_videos_retained |= source in PRODUCT_VIDEO_SOURCES and bool(parsed)
                 if parsed:
                     print(f"{source.name}: retained previously published entries during source unavailability")
-            if ((not parsed and source not in (*PRODUCT_VIDEO_SOURCES, FERMI_EXAMPLES, REPORT_EVIDENCE_GRAPH, MONTHSTACK))
+            if ((not parsed and source not in (*PRODUCT_VIDEO_SOURCES, FERMI_EXAMPLES, REPORT_EVIDENCE_GRAPH, MONTHSTACK, QUANT_NOTES))
                     or len({item.identifier for item in parsed}) != len(parsed)):
                 raise ValueError("Source returned a blank or duplicate entry list")
+            if source == QUANT_NOTES:
+                finance_note_ids.update(item.identifier for item in parsed)
             for item in parsed:
                 earlier = entries.get(item.identifier)
                 if earlier and earlier.url != item.url:
@@ -1445,6 +1504,9 @@ def main():
                 selected.sort(key=lambda item: (item.published, item.identifier), reverse=True)
         elif subscription == PYTHON_UPDATES:
             selected = [item for item in ordered if item.source == LESSONS and item.identifier in PYTHON_LESSON_IDS]
+        elif subscription == FINANCE_UPDATES:
+            finance_ids = FINANCE_LESSON_IDS | finance_note_ids
+            selected = [item for item in ordered if item.identifier in finance_ids]
         else:
             selected = [item for item in ordered if item.source.name in subscription.sources
                         or (subscription == LEARNING_UPDATES and item.identifier == MONTE_CARLO)
