@@ -67,6 +67,14 @@ PRODUCT_REFERRALS = {
         PORTFOLIO + "/products/creativepack-zip-preflight/",
         "Watch the free CreativePack ZIP-budget preflight",
     ),
+    "Report Evidence Graph": (
+        PORTFOLIO + "/report-evidence-graph-relate/",
+        "Trace a fictional report claim to its source evidence",
+    ),
+    "Web Kit": (
+        "https://github.com/israeldi/Web_Kit/blob/master/.github/first-publish-checklist.md",
+        "Use the free GitHub Pages first-publish checklist",
+    ),
     NIB_NAME: (
         NIB_SUPPORT + "press.html",
         "Open the Nib’s Little Kitchen press kit and gameplay footage",
@@ -117,6 +125,8 @@ def github_source(name, repository, repository_id):
 
 
 RECONCILE = github_source("Reconcile", "reconcile-csv-review-trial", "1485894273")
+WEB_KIT = github_source("Web Kit", "Web_Kit", "169651657")
+REPORT_EVIDENCE_GRAPH = github_source("Report Evidence Graph", "report-evidence-graph-relate", "1484149237")
 DEVELOPER_VIDEOS = youtube_source("Israel Diego on YouTube", "UCF06v0iKMuxwjg2IE6SiNqQ")
 RECONCILE_VIDEOS = youtube_source("Reconcile CSV Review on YouTube", "UCJlmEgZ97DD0qKu9ze6CS0w")
 PRODUCT_VIDEO_SOURCES = (DEVELOPER_VIDEOS, RECONCILE_VIDEOS)
@@ -157,6 +167,8 @@ SOURCES = (
     github_source("Flamingo tools", "flamingo-api-examples", "1441138352"),
     github_source("Flamingo File Tools MCP", "flamingo-file-tools-mcp", "1441389691"),
     github_source("CreativePack", "creativepack-optimize-action", "1441261586"),
+    WEB_KIT,
+    REPORT_EVIDENCE_GRAPH,
     Source("Product walkthroughs", PORTFOLIO + "/products/video-sitemap.xml",
            PORTFOLIO + "/products/", format="sitemap"),
     Source("R tutorials", R_TUTORIALS_FEED_URL,
@@ -263,9 +275,9 @@ LEARNING_UPDATES = Subscription(
     "learning.xml",
     "learning/",
     "Free learning",
-    "Free Python, R, and SQL lessons from Israel Diego",
-    "Runnable Python, R, SQL, and quantitative finance lessons with free access.",
-    frozenset({LESSONS.name, PRACTICE_LESSONS.name, "R tutorials", FERMI_EXAMPLES.name}),
+    "Free Python, R, SQL, and web publishing lessons from Israel Diego",
+    "Free worked lessons in Python, R, SQL, quantitative finance, and publishing with GitHub Pages.",
+    frozenset({LESSONS.name, PRACTICE_LESSONS.name, "R tutorials", FERMI_EXAMPLES.name, WEB_KIT.name}),
 )
 PYTHON_UPDATES = Subscription(
     "python.xml",
@@ -303,8 +315,10 @@ PRODUCT_FEED_LINKS = (
     ("LocaleReceipt example updates", EXAMPLE_COMMITS + "localereceipt.atom", "Atom"),
     ("ShelfRelay connector updates", EXAMPLE_COMMITS + "integrations/woocommerce.atom", "Atom"),
     ("PatternCopy connector updates", EXAMPLE_COMMITS + "integrations/patterncopy-woocommerce.atom", "Atom"),
+    ("Report Evidence Graph releases", REPORT_EVIDENCE_GRAPH.release_root + ".atom", "Atom"),
 )
 LEARNING_FEED_LINKS = (
+    ("Web Kit release notes", WEB_KIT.release_root + ".atom", "Atom"),
     ("Quant Lab interactive notes", PORTFOLIO + "/quantlab/feed.xml", "Atom"),
     ("Fermi worked examples", FERMI_FEED_URL, "Atom"),
     ("Full-text R tutorials", R_TUTORIALS_FEED_URL, "RSS"),
@@ -657,6 +671,8 @@ def parse_github_releases(source, document):
             raise ValueError("Invalid GitHub release record")
         if release.get("draft") is not False:
             continue
+        if source in (WEB_KIT, REPORT_EVIDENCE_GRAPH) and release.get("prerelease") is not False:
+            continue
         url = release.get("html_url", "")
         encoded_tag = url.removeprefix(prefix)
         identifier = source.identity + encoded_tag
@@ -985,6 +1001,8 @@ def referral_link(destination, label):
 def learning_referral(item):
     if item.source.name == "R tutorials":
         return R_WORKBOOK
+    if item.source == WEB_KIT:
+        return PRODUCT_REFERRALS[WEB_KIT.name]
     return LEARNING_REFERRALS.get(item.identifier)
 
 
@@ -1129,7 +1147,7 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
                      if echoes_retained and subscription in (ALL_UPDATES, ECHOES_UPDATES) else "")
     release_notice = (
         '<p role="status">Some GitHub release entries show the last published information while the source is temporarily unavailable.</p>'
-        if releases_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES) else ""
+        if releases_retained and subscription in (ALL_UPDATES, PRODUCT_UPDATES, LEARNING_UPDATES) else ""
     )
     video_notice = (
         '<p role="status">Some product videos show the last published information while a YouTube feed is temporarily unavailable.</p>'
@@ -1305,7 +1323,7 @@ def main():
                 product_videos_retained |= source in PRODUCT_VIDEO_SOURCES and bool(parsed)
                 if parsed:
                     print(f"{source.name}: retained previously published entries during source unavailability")
-            if ((not parsed and source not in PRODUCT_VIDEO_SOURCES and source != FERMI_EXAMPLES)
+            if ((not parsed and source not in (*PRODUCT_VIDEO_SOURCES, FERMI_EXAMPLES, REPORT_EVIDENCE_GRAPH))
                     or len({item.identifier for item in parsed}) != len(parsed)):
                 raise ValueError("Source returned a blank or duplicate entry list")
             for item in parsed:
