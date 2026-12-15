@@ -172,6 +172,10 @@ PRACTICE_LESSONS = Source("SQL and quantitative finance lessons", PORTFOLIO + "/
 SQL_INVOICES = LESSONS.identity + "a8441c10ac200ed29121a7fc43e75310"
 SQL_RETENTION = "https://github.com/israeldi/israeldi/blob/main/ds-ml-interview-masterpack-free-preview.md"
 SQL_MACHINE_COUNTS = PORTFOLIO + "/practice/sql-count-readings-by-machine/"
+PYTHON_PANDAS_PIVOT = LESSONS.identity + "a4fd5c1052c1b46e00d90e162453819f"
+PYTHON_REALIZED_VOLATILITY = LESSONS.identity + "1a57e70e4f755532620b3f61cd9182d5"
+PYTHON_CSV_RECORDS = PORTFOLIO + "/practice/python-count-csv-records/"
+PYTHON_LESSON_IDS = {PYTHON_CSV_RECORDS, PYTHON_PANDAS_PIVOT, PYTHON_REALIZED_VOLATILITY}
 MONTE_CARLO = PORTFOLIO + "/projects/monte-carlo-bookdown-guide/"
 WEALTH_EXERCISE = "https://github.com/israeldi/israeldi/tree/main/wealth-budget-check"
 WEALTH_REVISIONS = Source(
@@ -188,12 +192,12 @@ QUOTE_REVISIONS = Source(
 R_WORKBOOK = (PORTFOLIO + "/statistical-learning-in-r/", "Explore the companion Statistical Learning in R workbook")
 QUANT_FINANCE = (PORTFOLIO + "/quantitative-finance-masterclass/", "Try the browser example and explore the quantitative finance course")
 LEARNING_REFERRALS = {
-    LESSONS.identity + "a4fd5c1052c1b46e00d90e162453819f": (
+    PYTHON_PANDAS_PIVOT: (
         PORTFOLIO + "/practice/python-data-science-exercises/",
         "Practice more Python exercises and see the companion workbook",
     ),
     LESSONS.identity + "c53def5c3f58ae2c5fcf4e24a0d490a1": R_WORKBOOK,
-    LESSONS.identity + "1a57e70e4f755532620b3f61cd9182d5": QUANT_FINANCE,
+    PYTHON_REALIZED_VOLATILITY: QUANT_FINANCE,
     SQL_INVOICES: PRODUCT_REFERRALS["Reconcile"],
     SQL_MACHINE_COUNTS: (SQL_MACHINE_COUNTS + "Count-Readings-by-Machine.sql", "Download the SQLite query"),
     SQL_RETENTION: (
@@ -263,6 +267,14 @@ LEARNING_UPDATES = Subscription(
     "Runnable Python, R, SQL, and quantitative finance lessons with free access.",
     frozenset({LESSONS.name, PRACTICE_LESSONS.name, "R tutorials", FERMI_EXAMPLES.name}),
 )
+PYTHON_UPDATES = Subscription(
+    "python.xml",
+    "python/",
+    "Python lessons",
+    "Free Python practice notes by Israel Diego",
+    "English-language Python exercises with worked examples and fictional data.",
+    frozenset({LESSONS.name}),
+)
 NIB_UPDATES = Subscription(
     "nib.xml",
     "nib/",
@@ -280,7 +292,9 @@ SPANISH_BOOK_UPDATES = Subscription(
     frozenset({PORTFOLIO_UPDATES.name}),
     language="es",
 )
-SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, NIB_UPDATES, SPANISH_BOOK_UPDATES)
+SUBSCRIPTIONS = (
+    ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, PYTHON_UPDATES, NIB_UPDATES, SPANISH_BOOK_UPDATES,
+)
 EXAMPLE_COMMITS = "https://github.com/israeldi/flamingo-api-examples/commits/main/"
 PRODUCT_FEED_LINKS = (
     ("ChartReceipt example updates", EXAMPLE_COMMITS + "chartreceipt.atom", "Atom"),
@@ -324,6 +338,8 @@ FOLLOW_LINKS = {
         ("Browse the full-length videos and reading guides", ECHOES_ROOT + "video-directory/"),
         ("Find Spotify episodes by Scripture passage", ECHOES_ROOT + "spotify-episode-directory/"),
     ),
+    PYTHON_UPDATES: (("Browse more free Python exercises",
+                      PORTFOLIO + "/practice/python-data-science-exercises/#what-you-do-in-the-free-exercise"),),
     NIB_UPDATES: (("Official Nib gameplay and parent support", NIB_SUPPORT),),
     LEARNING_UPDATES: (
         ("Python and SQL newsletter on LinkedIn",
@@ -446,7 +462,14 @@ def quote_calculator_entry():
 def runnable_lessons():
     for url, title, date, summary in (
         (
-            LESSONS.identity + "a4fd5c1052c1b46e00d90e162453819f",
+            PYTHON_CSV_RECORDS,
+            "Five physical lines, three CSV records",
+            "2026-12-15T12:33:58Z",
+            "Use Python’s csv.reader to count records when quoted fields span several lines."
+            " Run the same fictional input in the browser or with the standard-library script.",
+        ),
+        (
+            PYTHON_PANDAS_PIVOT,
             "Fix duplicate pivot keys after pandas concat",
             "2026-12-15T03:49:40Z",
             "Diagnose duplicate keys, then decide whether to aggregate rows or preserve each observation.",
@@ -458,7 +481,7 @@ def runnable_lessons():
             "Compare both models with group-based validation and evaluate the selected model on held-out rigs.",
         ),
         (
-            LESSONS.identity + "1a57e70e4f755532620b3f61cd9182d5",
+            PYTHON_REALIZED_VOLATILITY,
             "Realized volatility from fictional price paths",
             "2026-12-15T04:10:00Z",
             "Run a Python example comparing realized volatility at 15-, 30-, and 60-minute sampling intervals.",
@@ -996,7 +1019,7 @@ def atom_document(entries, subscription):
     ET.register_namespace("", ATOM)
     ET.register_namespace("views", OBSERVATIONS)
     feed = ET.Element(atom("feed"))
-    if subscription.language != "en":
+    if subscription.language != "en" or subscription == PYTHON_UPDATES:
         feed.set(XML_LANG, subscription.language)
     ET.SubElement(feed, atom("title")).text = subscription.title
     ET.SubElement(feed, atom("subtitle")).text = subscription.description
@@ -1333,6 +1356,8 @@ def main():
             if not any(item.identifier == SPANISH_READING_PLAN for item in selected):
                 selected.append(confirm_product_action(SPANISH_READING_PLAN_ENTRY))
                 selected.sort(key=lambda item: (item.published, item.identifier), reverse=True)
+        elif subscription == PYTHON_UPDATES:
+            selected = [item for item in ordered if item.source == LESSONS and item.identifier in PYTHON_LESSON_IDS]
         else:
             selected = [item for item in ordered if item.source.name in subscription.sources
                         or (subscription == LEARNING_UPDATES and item.identifier == MONTE_CARLO)
