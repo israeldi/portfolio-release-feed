@@ -187,6 +187,7 @@ SQL_MACHINE_COUNTS = PORTFOLIO + "/practice/sql-count-readings-by-machine/"
 PYTHON_PANDAS_PIVOT = LESSONS.identity + "a4fd5c1052c1b46e00d90e162453819f"
 PYTHON_REALIZED_VOLATILITY = LESSONS.identity + "1a57e70e4f755532620b3f61cd9182d5"
 PYTHON_CSV_RECORDS = PORTFOLIO + "/practice/python-count-csv-records/"
+TIME_SERIES_LABEL_GAP = PORTFOLIO + "/quantlab/label-gap/"
 PYTHON_LESSON_IDS = {PYTHON_CSV_RECORDS, PYTHON_PANDAS_PIVOT, PYTHON_REALIZED_VOLATILITY}
 MONTE_CARLO = PORTFOLIO + "/projects/monte-carlo-bookdown-guide/"
 WEALTH_EXERCISE = "https://github.com/israeldi/israeldi/tree/main/wealth-budget-check"
@@ -204,6 +205,8 @@ QUOTE_REVISIONS = Source(
 R_WORKBOOK = (PORTFOLIO + "/statistical-learning-in-r/", "Explore the companion Statistical Learning in R workbook")
 QUANT_FINANCE = (PORTFOLIO + "/quantitative-finance-masterclass/", "Try the browser example and explore the quantitative finance course")
 LEARNING_REFERRALS = {
+    TIME_SERIES_LABEL_GAP: (PORTFOLIO + "/projects/pairs-trading-machine-learning/",
+                            "See the time-series research project"),
     PYTHON_PANDAS_PIVOT: (
         PORTFOLIO + "/practice/python-data-science-exercises/",
         "Practice more Python exercises and see the companion workbook",
@@ -325,7 +328,10 @@ LEARNING_FEED_LINKS = (
     ("Python workbook preview updates",
      "https://github.com/israeldi/israeldi/commits/main/python-data-science-workbook-preview.ipynb.atom", "Atom"),
 )
-RELATED_FEED_LINKS = {PRODUCT_UPDATES: PRODUCT_FEED_LINKS, LEARNING_UPDATES: LEARNING_FEED_LINKS}
+RELATED_FEED_LINKS = {
+    PRODUCT_UPDATES: PRODUCT_FEED_LINKS,
+    LEARNING_UPDATES: (("Python practice notes", BASE + PYTHON_UPDATES.path, "Atom"), *LEARNING_FEED_LINKS),
+}
 GUMROAD_PROFILE = "https://diego612.gumroad.com/"
 GUMROAD_SUBSCRIBE = GUMROAD_PROFILE + "subscribe"
 ITCH_CREATOR = "https://idiego612.itch.io/"
@@ -517,6 +523,11 @@ def runnable_lessons():
 
 def applied_examples():
     for url, title, published, updated, summary in (
+        (TIME_SERIES_LABEL_GAP, "Which rows can train the model?",
+         "2026-12-15T13:42:48Z", "2026-12-15T13:42:48Z",
+         "A row from day 5 looks old enough for a model that predicts before day 7 closes. "
+         "What if the answer needs the day 7 close? Change the prediction day or label horizon "
+         "in an interactive 12-day exercise and see which training rows are ready."),
         (SQL_MACHINE_COUNTS, "Why does an empty machine show one reading?",
          "2026-12-15T11:14:18Z", "2026-12-15T11:14:18Z",
          "Compare joined rows, reading records, and measured values in the same three-machine LEFT JOIN exercise."),
@@ -1180,8 +1191,10 @@ def html_document(entries, subscription, *, echoes_retained=False, releases_reta
         rss_options = f'<details><summary>RSS feed addresses</summary><nav aria-label="RSS feeds">{rss_links}</nav></details>'
     else:
         feeds.append(feed_link(BASE + rss_path(subscription), subscription.label, "RSS", language=subscription.language))
-    if subscription in (ALL_UPDATES, LEARNING_UPDATES):
-        feeds.extend(feed_link(url, label, kind) for label, url, kind in LEARNING_FEED_LINKS)
+    extra_feeds = LEARNING_FEED_LINKS if subscription == ALL_UPDATES else (
+        RELATED_FEED_LINKS.get(LEARNING_UPDATES, ()) if subscription == LEARNING_UPDATES else ()
+    )
+    feeds.extend(feed_link(url, label, kind) for label, url, kind in extra_feeds)
     individual_product_feeds = ""
     if subscription == PRODUCT_UPDATES:
         product_links = "\n".join(feed_link(url, label, kind) for label, url, kind in PRODUCT_FEED_LINKS)
@@ -1315,6 +1328,9 @@ def main():
                 guides = collect_echoes_guide_links(source, fetch)
                 guides.setdefault(
                     "yt:video:9SvsoSdtjAc", (ECHOES_ROOT + "why-did-jesus-wait/", ECHOES_GUIDE_LABEL),
+                )
+                guides.setdefault(
+                    "yt:video:eNNQdRpHq64", (ECHOES_ROOT + "the-raising-of-lazarus/", ECHOES_GUIDE_LABEL),
                 )
                 parsed = [replace(item, walkthrough_action=guides.get(item.identifier)) for item in parsed]
             if retained:
