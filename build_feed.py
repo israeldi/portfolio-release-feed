@@ -174,6 +174,7 @@ FOLLOW_LINKS = {
     PRODUCT_UPDATES: (
         ("Follow digital downloads on Gumroad", "https://diego612.gumroad.com/"),
         ("Watch ONIX and WooCommerce demos on YouTube", "https://www.youtube.com/playlist?list=PLJHFK7xibq40"),
+        ("Watch Excel and PowerPoint verification demos", "https://www.youtube.com/playlist?list=PLHpNZnemhrbQ"),
     ),
     ECHOES_UPDATES: (
         ("Echoes of Eden on YouTube", CHANNEL_URL),
