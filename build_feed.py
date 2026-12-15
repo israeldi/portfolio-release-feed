@@ -85,6 +85,26 @@ SOURCES = (
 
 LESSONS = Source("Runnable Python and R lessons", "https://gist.github.com/israeldi",
                  "https://gist.github.com/israeldi/")
+PRACTICE_LESSONS = Source("SQL and quantitative finance lessons", PORTFOLIO + "/practice/", PORTFOLIO + "/practice/")
+SQL_INVOICES = LESSONS.identity + "a8441c10ac200ed29121a7fc43e75310"
+SQL_RETENTION = "https://github.com/israeldi/israeldi/blob/main/ds-ml-interview-masterpack-free-preview.md"
+MONTE_CARLO = PORTFOLIO + "/projects/monte-carlo-bookdown-guide/"
+R_WORKBOOK = (PORTFOLIO + "/statistical-learning-in-r/", "Explore the companion Statistical Learning in R workbook")
+QUANT_FINANCE = (PORTFOLIO + "/quantitative-finance-masterclass/", "Try the browser example and explore the quantitative finance course")
+LEARNING_REFERRALS = {
+    LESSONS.identity + "a4fd5c1052c1b46e00d90e162453819f": (
+        PORTFOLIO + "/practice/python-data-science-exercises/",
+        "Practice more Python exercises and see the companion workbook",
+    ),
+    LESSONS.identity + "c53def5c3f58ae2c5fcf4e24a0d490a1": R_WORKBOOK,
+    LESSONS.identity + "1a57e70e4f755532620b3f61cd9182d5": QUANT_FINANCE,
+    SQL_INVOICES: PRODUCT_REFERRALS["Reconcile"],
+    SQL_RETENTION: (
+        PORTFOLIO + "/data-science-ml-interview-masterpack/",
+        "Try the interview exercises and explore the full preparation pack",
+    ),
+    MONTE_CARLO: QUANT_FINANCE,
+}
 
 
 @dataclass(frozen=True)
@@ -98,7 +118,8 @@ class Subscription:
 
 
 ALL_UPDATES = Subscription(
-    "feed.xml", "", "All updates", TITLE, DESCRIPTION, frozenset(source.name for source in SOURCES),
+    "feed.xml", "", "All updates", TITLE, DESCRIPTION,
+    frozenset(source.name for source in SOURCES) | {LESSONS.name, PRACTICE_LESSONS.name},
 )
 PRODUCT_UPDATES = Subscription(
     "products.xml",
@@ -120,9 +141,9 @@ LEARNING_UPDATES = Subscription(
     "learning.xml",
     "learning/",
     "Free learning",
-    "Free Python and R lessons from Israel Diego",
-    "Runnable Python and R examples and full tutorials with free access.",
-    frozenset({LESSONS.name, "R tutorials"}),
+    "Free Python, R, and SQL lessons from Israel Diego",
+    "Runnable Python, R, SQL, and quantitative finance lessons with free access.",
+    frozenset({LESSONS.name, PRACTICE_LESSONS.name, "R tutorials"}),
 )
 SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES)
 FOLLOW_LINKS = {
@@ -131,10 +152,11 @@ FOLLOW_LINKS = {
         ("Echoes of Eden on YouTube", CHANNEL_URL),
         ("Echoes of Eden on Spotify", "https://open.spotify.com/show/1YejlUOoDaJ6uZk5ePK5Zy"),
     ),
-    LEARNING_UPDATES: ((
-        "Python and SQL newsletter on LinkedIn",
-        "https://www.linkedin.com/newsletters/python-and-sql-practice-notes-7535889081625624576/",
-    ),),
+    LEARNING_UPDATES: (
+        ("Python and SQL newsletter on LinkedIn",
+         "https://www.linkedin.com/newsletters/python-and-sql-practice-notes-7535889081625624576/"),
+        ("Watch Python and SQL Practice on YouTube", "https://www.youtube.com/playlist?list=PLEGUnxBBDkmI"),
+    ),
 }
 
 
@@ -193,6 +215,21 @@ def runnable_lessons():
     ):
         published = timestamp(date)
         yield Entry(LESSONS, url, url, title, published, published, summary)
+
+
+def applied_examples():
+    for url, title, published, updated, summary in (
+        (SQL_INVOICES, "Review matching payment amounts with different invoice references",
+         "2026-12-15T02:38:06Z", "2026-12-15T04:19:16Z",
+         "Compare two fictional CSV rows with the same amount and decide whether to clear the match."),
+        (SQL_RETENTION, "Calculate day-seven retention with SQLite",
+         "2026-12-06T17:19:32Z", "2026-12-12T10:13:46Z",
+         "Build a cohort, handle duplicate events, and compare the query with a worked answer."),
+        (MONTE_CARLO, "Monte Carlo Portfolio Simulation in R, MATLAB, and Python",
+         "2026-12-12T23:06:50Z", "2026-12-12T23:06:50Z",
+         "Follow the Monte Carlo study and download the original team ZIP with R, MATLAB, and Python scripts, data, the report, and figures."),
+    ):
+        yield Entry(PRACTICE_LESSONS, url, url, title, timestamp(updated), timestamp(published), summary)
 
 
 def fetch(source):
@@ -434,6 +471,12 @@ def referral_link(destination, label):
     return f'<p><a href="{escape(destination)}">{escape(label)}</a>.</p>'
 
 
+def learning_referral(item):
+    if item.source.name == "R tutorials":
+        return R_WORKBOOK
+    return LEARNING_REFERRALS.get(item.identifier)
+
+
 def atom_document(entries, subscription):
     ET.register_namespace("", ATOM)
     ET.register_namespace("views", OBSERVATIONS)
@@ -457,8 +500,12 @@ def atom_document(entries, subscription):
         ET.SubElement(entry, atom("category"), term=item.source.name)
         if item.summary:
             ET.SubElement(entry, atom("summary"), type="text").text = item.summary
-        referral = PRODUCT_REFERRALS.get(item.source.name)
-        if subscription in (ALL_UPDATES, PRODUCT_UPDATES) and referral:
+        referral = None
+        if subscription in (ALL_UPDATES, PRODUCT_UPDATES):
+            referral = PRODUCT_REFERRALS.get(item.source.name)
+        if subscription in (ALL_UPDATES, LEARNING_UPDATES) and referral is None:
+            referral = learning_referral(item)
+        if referral:
             destination, label = referral
             ET.SubElement(entry, atom("link"), rel="related", href=destination, title=label, type="text/html")
             summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
@@ -487,13 +534,15 @@ def feed_link(address, label, kind):
 
 def html_document(entries, subscription, *, echoes_retained=False):
     groups = []
-    for source in (*SOURCES, LESSONS):
+    for source in (*SOURCES, LESSONS, PRACTICE_LESSONS):
         rows = []
         for item in (item for item in entries if item.source == source):
             day = item.published.date()
             summary = f"<p>{escape(item.summary)}</p>" if item.summary else ""
+            referral = learning_referral(item) if subscription == LEARNING_UPDATES else None
+            next_step = referral_link(*referral) if referral else ""
             rows.append(f'<li><time datetime="{day}">{day:%b %d, %Y}</time> '
-                        f'<a href="{escape(item.url)}">{escape(item.title)}</a>{summary}</li>')
+                        f'<a href="{escape(item.url)}">{escape(item.title)}</a>{summary}{next_step}</li>')
         if rows:
             referral = ""
             if subscription == PRODUCT_UPDATES and source.name in PRODUCT_REFERRALS:
@@ -600,7 +649,7 @@ def sitemap_document():
 
 
 def main():
-    entries = {item.identifier: item for item in runnable_lessons()}
+    entries = {item.identifier: item for item in (*runnable_lessons(), *applied_examples())}
     parsers = {"atom": parse, "sitemap": parse_walkthroughs, "rss": parse_tutorials,
                "apple": parse_nib, "github": parse_github_releases}
     echoes_retained = False
@@ -629,7 +678,8 @@ def main():
         output / "copy-feed.js": Path(__file__).with_name("copy-feed.js").read_bytes(),
     }
     for subscription in SUBSCRIPTIONS:
-        selected = [item for item in ordered if item.source.name in subscription.sources]
+        selected = [item for item in ordered if item.source.name in subscription.sources
+                    or (subscription == LEARNING_UPDATES and item.identifier == MONTE_CARLO)]
         if not selected:
             raise SystemExit(f"{subscription.title} would publish an empty feed")
         documents[output / subscription.path] = atom_document(selected, subscription)
