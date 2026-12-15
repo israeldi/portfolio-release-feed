@@ -238,13 +238,17 @@ NIB_UPDATES = Subscription(
 SUBSCRIPTIONS = (ALL_UPDATES, PRODUCT_UPDATES, ECHOES_UPDATES, LEARNING_UPDATES, NIB_UPDATES)
 QUANT_LAB_FEED = ("Quant Lab interactive notes", PORTFOLIO + "/quantlab/feed.xml")
 GUMROAD_PROFILE = "https://diego612.gumroad.com/"
+GUMROAD_SUBSCRIBE = GUMROAD_PROFILE + "subscribe"
+ITCH_CREATOR = "https://idiego612.itch.io/"
 GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN = (
     "https://diego612.gumroad.com?utm_source=portfolio_release_feed&utm_medium=organic"
     "&utm_campaign=portfolio_subscription_catalog"
 )
 FOLLOW_LINKS = {
     PRODUCT_UPDATES: (
-        ("Follow digital downloads on Gumroad", GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN),
+        ("Browse digital downloads on Gumroad", GUMROAD_PRODUCT_SUBSCRIBER_CAMPAIGN),
+        ("Join the Gumroad email list", GUMROAD_SUBSCRIBE),
+        ("Follow Reconcile and the Python workbook on itch.io", ITCH_CREATOR),
         ("Watch ONIX and WooCommerce demos on YouTube", "https://www.youtube.com/playlist?list=PLJHFK7xibq40"),
         ("Watch Excel and PowerPoint verification demos", "https://www.youtube.com/playlist?list=PLHpNZnemhrbQ"),
     ),
